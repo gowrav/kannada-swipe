@@ -8,8 +8,8 @@ On Android, [Indic Keyboard](https://github.com/smc/Indic-Keyboard) already offe
 
 <img src="docs/keyboard.png" width="300" alt="The keyboard in the iPhone simulator after swiping a word">
 
-**Status:** early. The iPhone keyboard works in the simulator and has been installed and used on
-an iPhone 15 running iOS 18.
+**Status:** early. The iPhone keyboard works in the simulator and has been installed on an
+iPhone 15 running iOS 18, where it still needs real-world testing.
 The word list has 391 words, drafted by an AI and not yet checked by a Kannada reader.
 
 ## What is here
