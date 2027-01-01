@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Kannada swipe keyboard</title>
+<meta name="claude:search" content="A prototype phone keyboard for swipe typing Kannada with English letters. Slide a finger across a QWERTY layout to get Kannada words, pick from suggestions, practise with target words and copy the text. Yellow and red page with a dark keyboard. Also called glide typing, gesture typing or a transliteration keyboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Tamma+2:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffcc12,#3b0a12);--ink:light-dark(#2a0a0d,#ffe9a8);--red:light-dark(#b50f26,#ffcc12);--on:light-dark(#fff,#2a0a0d);--kb:light-dark(#2a0a0d,#1a0508);--key:light-dark(#4a1a20,#48161e);--kt:#fff3cf}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.45 "Baloo Tamma 2","Noto Sans Kannada","Kannada Sangam MN",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:44px;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.w{width:100%;max-width:600px;margin:0 auto;padding-inline:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px}
+h1{font-size:19px;line-height:1.1;margin:0;font-weight:700}
+header div{flex:none}header button{padding:0 7px;font-weight:700;color:var(--red)}
+#about{padding-bottom:8px}#about p{margin:0 0 6px;font-size:15px}
+#out{flex:1;min-height:84px;overflow-y:auto;padding-block:6px;font-size:clamp(26px,7vw,36px);line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap}
+#out u{text-decoration-color:var(--red);text-decoration-thickness:3px;text-underline-offset:6px}
+#out i{display:inline-block;width:3px;height:1em;background:var(--red);vertical-align:-.12em;margin-left:1px;animation:b 1.1s steps(2) infinite}
+@keyframes b{50%{opacity:0}}
+#try{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;border-top:2px solid var(--ink);padding-block:4px}
+#try p{margin:0;flex:1 1 120px;line-height:1.2}#try b{font-size:22px}#try span{font-size:15px}
+#try button{padding:0 12px;border-radius:22px;background:var(--red);color:var(--on);font-weight:700}
+#score{flex-basis:100%;font-size:14px}
+</style>
+<header class="w"><h1>Kannada swipe keyboard</h1><div><button id="copy">Copy</button><button id="clear">Clear</button><button id="info" aria-expanded="false" aria-controls="about">About</button></div></header>
+<section id="about" class="w" hidden>
+<p>Slide through the English letters of a Kannada word, then lift. Tap a suggestion to swap it. Backspace right after a swipe removes the whole word.</p>
+<p>It knows <span id="count"></span> common words. Tap out any other word letter by letter and press ಅಂತರ: it is added, so you can swipe it next time. Added words and your text stay in this browser only.</p>
+</section>
+<main id="out" class="w" aria-live="polite" aria-label="Typed text"></main>
+<section id="try" class="w" aria-label="Practice"><p>Try <b id="tk"></b> <span id="tr"></span></p><button id="show">Show path</button><button id="next">Next</button><div id="score"></div></section>
+
+<style>
+#kb{background:var(--kb);color:var(--kt);padding-bottom:max(14px,env(safe-area-inset-bottom,0px));user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#sug{display:flex;max-width:600px;margin:0 auto;height:54px;padding-inline:6px}
+#sug button{flex:1 1 0;height:54px;padding:0 4px;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:1px solid #ffffff2e}
+#sug button:first-child{border:0}#sug .on{color:#ffcc12;font-weight:700}
+#sug p{margin:auto;font-size:15px}
+#keys{position:relative;max-width:600px;margin:0 auto;padding:4px 5px;touch-action:none}
+.r{display:flex;justify-content:center}
+.k{flex:0 0 10%;height:clamp(46px,7.4vh,58px);padding:4px 3px;min-height:0;touch-action:none;color:var(--kt)}
+.k span{display:grid;place-items:center;height:100%;border-radius:7px;background:var(--key);font:400 22px/1 system-ui,sans-serif;pointer-events:none}
+.k.hit span{background:#ffcc12;color:#2a0a0d}
+.x{flex-basis:15%}.sp{flex-basis:50%}.sp span{font:500 18px/1 "Baloo Tamma 2","Noto Sans Kannada",sans-serif}
+#kb :focus-visible{outline-color:#ffcc12}
+#trail{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#trail polyline{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#ink{stroke:#ff4b5f;stroke-width:9;opacity:.6}#ghost{stroke:#ffcc12;stroke-width:5;stroke-dasharray:1 11;opacity:.6}#dot{fill:#ffcc12;opacity:.6}
+</style>
+<section id="kb" aria-label="Keyboard"><div id="sug"></div><div id="keys"></div></section>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+// ---------- Word list: most common first ----------
+const TIERS=[`
+ನಾನು ನೀನು ನೀವು ಅವನು ಅವಳು ಅವರು ನಾವು ಇದು ಅದು ಇದೆ ಇಲ್ಲ ಹೌದು ಬೇಕು ಬೇಡ ಏನು ಯಾಕೆ ಹೇಗೆ ಎಲ್ಲಿ ಯಾವಾಗ ಯಾರು ಎಷ್ಟು ನನ್ನ ನಿನ್ನ ನಿಮ್ಮ ನಮ್ಮ ಅವರ ನನಗೆ ನಿನಗೆ ನಿಮಗೆ ನಮಗೆ ಅವರಿಗೆ ಮತ್ತು ಆದರೆ ಅಂತ ಸರಿ ಈಗ ಇಲ್ಲಿ ಅಲ್ಲಿ ಇಂದು ನಾಳೆ ನಿನ್ನೆ ತುಂಬಾ ಸ್ವಲ್ಪ ಎಲ್ಲಾ ಎಲ್ಲರಿಗೂ ಒಂದು ಹೊಸ ಮನೆ ಊಟ ಆಯ್ತು ಆಯಿತು ಮಾಡಿ ಮಾಡು ಬನ್ನಿ ಬಾ ಹೋಗಿ ಹೋಗು ನೋಡಿ ನೋಡು ಹೇಳಿ ಹೇಳು ಕೊಡಿ ಕೊಡು ನಮಸ್ಕಾರ ಧನ್ಯವಾದ ಧನ್ಯವಾದಗಳು ಶುಭಾಶಯಗಳು ಶುಭ ಹಾರ್ದಿಕ ವರ್ಷದ ನಿಮಗೂ ಅಣ್ಣ ಅಕ್ಕ ಅಮ್ಮ ಅಪ್ಪ ಗೊತ್ತಿಲ್ಲ ಗೊತ್ತು ಆಗಿದೆ ಇದ್ದೀನಿ ಚೆನ್ನಾಗಿ ಚೆನ್ನಾಗಿದೆ`,`
+ಹೇಗಿದ್ದೀರಾ ಹೇಗಿದ್ದೀಯಾ ಚೆನ್ನಾಗಿದ್ದೀನಿ ಚೆನ್ನಾಗಿದ್ದೇನೆ ಮಾಡ್ತಿದ್ದೀರಾ ಮಾಡ್ತಿದ್ದೀನಿ ಬರ್ತೀನಿ ಹೋಗ್ತೀನಿ ಮಾಡ್ತೀನಿ ನೋಡ್ತೀನಿ ಹೇಳ್ತೀನಿ ಕೊಡ್ತೀನಿ ಬರ್ತಾರೆ ಹೋಗ್ತಾರೆ ಬಂದೆ ಬಂದರು ಬಂತು ಹೋದೆ ಹೋದರು ಮಾಡಿದೆ ಮಾಡಿದರು ನೋಡಿದೆ ಹೇಳಿದೆ ಹೇಳಿದರು ಕೊಟ್ಟೆ ಕೇಳಿ ಕೇಳು ತಿಂಡಿ ಕಾಫಿ ನೀರು ಹಾಲು ಅನ್ನ ಸಾರು ಕೆಲಸ ಶಾಲೆ ಆಫೀಸ್ ಊರು ಬೆಂಗಳೂರು ಮೈಸೂರು ಕನ್ನಡ ಕರ್ನಾಟಕ ವರ್ಷ ತಿಂಗಳು ವಾರ ದಿನ ಸಮಯ ಗಂಟೆ ಬೆಳಿಗ್ಗೆ ಬೆಳಗ್ಗೆ ಮಧ್ಯಾಹ್ನ ಸಂಜೆ ರಾತ್ರಿ ಮುಂಜಾನೆ ಶುಭೋದಯ ಶುಭರಾತ್ರಿ ಹಬ್ಬ ಹಬ್ಬದ ಹುಟ್ಟುಹಬ್ಬ ಹುಟ್ಟುಹಬ್ಬದ ಯುಗಾದಿ ದೀಪಾವಳಿ ಸಂಕ್ರಾಂತಿ ದಸರಾ ದೇವರು ದೇವಸ್ಥಾನ ಪೂಜೆ ಆಶೀರ್ವಾದ ಒಳ್ಳೆಯ ಒಳ್ಳೆ ಒಳ್ಳೆಯದು ಕೆಟ್ಟ ದೊಡ್ಡ ಚಿಕ್ಕ ಸುಂದರ ಸಂತೋಷ ಖುಷಿ ಪ್ರೀತಿ ಪ್ರೀತಿಯ ಸ್ನೇಹಿತ ಸ್ನೇಹಿತರು ಗೆಳೆಯ ಗೆಳತಿ ತಮ್ಮ ತಂಗಿ ಮಗ ಮಗಳು ಮಕ್ಕಳು ಗಂಡ ಹೆಂಡತಿ ಅಜ್ಜ ಅಜ್ಜಿ ಮಾವ ಅತ್ತೆ ಕುಟುಂಬ ಹೆಸರು ಎರಡು ಮೂರು ನಾಲ್ಕು ಐದು ಆರು ಏಳು ಎಂಟು ಒಂಬತ್ತು ಹತ್ತು ನೂರು ಸಾವಿರ ಹಣ ದುಡ್ಡು ಬೆಲೆ ಮಾತು ಮಾತಾಡು ಮಾತಾಡಿ ಫೋನ್ ಬೇಗ ನಿಧಾನ ಆಮೇಲೆ ಮೊದಲು ಮತ್ತೆ ಇನ್ನೂ ಮಾತ್ರ ಕೂಡ ಜೊತೆ ಮೇಲೆ ಕೆಳಗೆ ಒಳಗೆ ಹೊರಗೆ ಹತ್ತಿರ ದೂರ ಇತ್ತು ಇರುತ್ತೆ ಆಗುತ್ತೆ ಬರುತ್ತೆ ಹೋಗುತ್ತೆ ಆಗಲ್ಲ ಆಗಲಿ ಇರಲಿ ಇದ್ದಾರೆ ಇದ್ದೇನೆ ಇದೀಯಾ ಇದ್ದೀರಾ ಅಲ್ಲ ಅಲ್ವಾ ಯಾವುದು ಯಾವ ಏನೂ ಯಾರೂ ಎಲ್ಲರೂ ಎಲ್ಲರ ಸಾಕು ಪರವಾಗಿಲ್ಲ ಕ್ಷಮಿಸಿ ದಯವಿಟ್ಟು ಸಹಾಯ`,`
+ಬರೆಯಿರಿ ಓದು ಓದಿ ಬರಿ ತಿನ್ನು ಕುಡಿ ಮಲಗು ಎದ್ದೇಳು ಕುಳಿತುಕೊಳ್ಳಿ ನಿಲ್ಲಿ ಓಡು ನಡೆ ಹಾಡು ಕುಣಿ ನಗು ಅಳು ಕಳಿಸಿ ಕಳುಹಿಸಿ ತಗೊಳ್ಳಿ ತಂದೆ ತಾಯಿ ಹುಡುಗ ಹುಡುಗಿ ಜನ ಜನರು ಜೀವನ ಪ್ರಪಂಚ ದೇಶ ಭಾರತ ರಾಜ್ಯ ಸರ್ಕಾರ ಹಳ್ಳಿ ನಗರ ರಸ್ತೆ ಬಸ್ ಕಾರು ಗಾಡಿ ರೈಲು ಮಳೆ ಬಿಸಿಲು ಚಳಿ ಗಾಳಿ ಮರ ಹೂವು ಹಣ್ಣು ತರಕಾರಿ ಬೆಕ್ಕು ನಾಯಿ ಹಸು ಆನೆ ಹುಲಿ ಹಕ್ಕಿ ಸೂರ್ಯ ಚಂದ್ರ ಆಕಾಶ ಭೂಮಿ ಬೆಂಕಿ ಸಮುದ್ರ ನದಿ ಬೆಟ್ಟ ಕಾಡು ಕಣ್ಣು ಕಿವಿ ಮೂಗು ಬಾಯಿ ಕೈ ಕಾಲು ತಲೆ ಹೊಟ್ಟೆ ಹೃದಯ ಮನಸ್ಸು ನೋವು ಜ್ವರ ಔಷಧಿ ಆಸ್ಪತ್ರೆ ಆರೋಗ್ಯ ಬಿಳಿ ಕಪ್ಪು ಕೆಂಪು ಹಳದಿ ಹಸಿರು ನೀಲಿ ಬಣ್ಣ ಬಟ್ಟೆ ಸೀರೆ ಪುಸ್ತಕ ಪತ್ರ ಕಥೆ ಕವಿತೆ ಸಿನಿಮಾ ಚಿತ್ರ ಆಟ ಕ್ರಿಕೆಟ್ ದೋಸೆ ಇಡ್ಲಿ ಮುದ್ದೆ ಉಪ್ಪು ಸಕ್ಕರೆ ಬೆಲ್ಲ ಎಳ್ಳು ಖಾರ ಸಿಹಿ ರುಚಿ ಮದುವೆ ಮದುವೆಯ ಅಭಿನಂದನೆಗಳು ಯಶಸ್ಸು ಸಮೃದ್ಧಿ ನೆಮ್ಮದಿ ಶಾಂತಿ ಸುಖ ಕನಸು ಆಸೆ ಪ್ರಯತ್ನ ಗೆಲುವು ಸೋಲು ಪ್ರಶ್ನೆ ಉತ್ತರ ವಿಷಯ ಕಾರಣ ಸಮಸ್ಯೆ ತೊಂದರೆ ಸುಲಭ ಕಷ್ಟ ನಿಜ ಸುಳ್ಳು ಸತ್ಯ ಭಾನುವಾರ ಸೋಮವಾರ ಮಂಗಳವಾರ ಬುಧವಾರ ಗುರುವಾರ ಶುಕ್ರವಾರ ಶನಿವಾರ ಮುಂದೆ ಹಿಂದೆ ಪಕ್ಕ ಸುಮ್ಮನೆ ಖಂಡಿತ ಬಹುಶಃ ಯಾವಾಗಲೂ ಸಿಗೋಣ ಹೋಗೋಣ ಮಾಡೋಣ ನೋಡೋಣ ಬಂದಿದೆ ಬಂದಿದ್ದಾರೆ ಹೋಗಿದ್ದಾರೆ ನೆನಪು ಮರೆತು ಮಗು ತರಲಿ ಎಲ್ಲವೂ ಗಣೇಶ ಕೃಷ್ಣ`];
+const PHRASES=`ಹೊಸ ವರ್ಷದ ಹಾರ್ದಿಕ ಶುಭಾಶಯಗಳು|ನಿಮಗೂ ಹೊಸ ವರ್ಷದ ಶುಭಾಶಯಗಳು|ಎಲ್ಲರಿಗೂ ಹೊಸ ವರ್ಷದ ಶುಭಾಶಯಗಳು|ಹುಟ್ಟುಹಬ್ಬದ ಹಾರ್ದಿಕ ಶುಭಾಶಯಗಳು|ಯುಗಾದಿ ಹಬ್ಬದ ಶುಭಾಶಯಗಳು|ಸಂಕ್ರಾಂತಿ ಹಬ್ಬದ ಹಾರ್ದಿಕ ಶುಭಾಶಯಗಳು|ಶುಭ ಮುಂಜಾನೆ|ಶುಭ ರಾತ್ರಿ|ನೀವು ಹೇಗಿದ್ದೀರಾ|ನಾನು ಚೆನ್ನಾಗಿದ್ದೀನಿ|ಊಟ ಆಯ್ತಾ|ಊಟ ಆಯ್ತು|ಊಟ ಮಾಡಿ|ತಿಂಡಿ ಆಯ್ತು|ಏನು ಮಾಡ್ತಿದ್ದೀರಾ|ನನಗೆ ಗೊತ್ತಿಲ್ಲ|ನನಗೆ ಬೇಕು|ನನಗೆ ಬೇಡ|ಮನೆ ಎಲ್ಲಿ|ನಾಳೆ ಬರ್ತೀನಿ|ನಾಳೆ ಸಿಗೋಣ|ತುಂಬಾ ಚೆನ್ನಾಗಿದೆ|ತುಂಬಾ ಧನ್ಯವಾದಗಳು|ಧನ್ಯವಾದಗಳು ಅಣ್ಣ|ನಿಮ್ಮ ಹೆಸರು ಏನು|ನಿಮ್ಮ ಮನೆ|ನಮ್ಮ ಮನೆ|ನಮ್ಮ ಕರ್ನಾಟಕ|ದೇವರು ಒಳ್ಳೆಯದು ಮಾಡಲಿ|ಒಳ್ಳೆಯದು ಆಗಲಿ`;
+
+// ---------- Kannada to English letters, in several spelling habits ----------
+const V={ಅ:'a',ಆ:'A',ಇ:'i',ಈ:'I',ಉ:'u',ಊ:'U',ಋ:'ru',ಎ:'e',ಏ:'e',ಐ:'ai',ಒ:'o',ಓ:'o',ಔ:'au'};
+const M={'ಾ':'A','ಿ':'i','ೀ':'I','ು':'u','ೂ':'U','ೃ':'ru','ೆ':'e','ೇ':'e','ೈ':'ai','ೊ':'o','ೋ':'o','ೌ':'au'};
+const C={ಕ:'k',ಖ:'K',ಗ:'g',ಘ:'G',ಙ:'n',ಚ:'ch',ಛ:'ch',ಜ:'j',ಝ:'j',ಞ:'n',ಟ:'t',ಠ:'t',ಡ:'d',ಢ:'d',ಣ:'n',ತ:'T',ಥ:'T',ದ:'d',ಧ:'D',ನ:'n',ಪ:'p',ಫ:'F',ಬ:'b',ಭ:'B',ಮ:'m',ಯ:'y',ರ:'r',ಲ:'l',ವ:'v',ಶ:'S',ಷ:'S',ಸ:'s',ಹ:'h',ಳ:'l'};
+const code=w=>{const c=[...w.normalize('NFC')];let s='';
+  c.forEach((x,i)=>{const n=c[i+1];
+    if(V[x])s+=V[x];else if(M[x])s+=M[x];else if(x==='ಂ')s+='ಪಬಮಭ'.includes(n)||!n?'m':'n';else if(x==='ಃ')s+='ha';
+    else if(C[x]){s+=C[x];if(!M[n]&&n!=='್')s+='a'}});
+  return s};
+const OPT=[['A',['a','aa']],['I',['i','ee']],['U',['u','oo']],['T',['t','th']],['D',['dh','d']],['B',['bh','b']],['S',['sh','s']],['K',['kh','k']],['G',['gh','g']],['F',['ph','f']],['v',['v','w']]];
+const spell=w=>{let a=[code(w)];for(const[k,o]of OPT)if(a[0].includes(k))a=a.flatMap(s=>o.map(r=>s.split(k).join(r)));return[...new Set(a)]};
+
+// ---------- Recogniser ----------
+const ROWS=['qwertyuiop','asdfghjkl','zxcvbnm'],POS={},RY=1.3,N=40;
+ROWS.forEach((r,y)=>[...r].forEach((k,i)=>POS[k]=[i+[.5,1,2][y],(y+.5)*RY]));
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const len=p=>p.reduce((s,q,i)=>i?s+dist(q,p[i-1]):0,0);
+const sample=p=>{const L=len(p),o=[p[0]];if(!L)return Array(N).fill(p[0]);const st=L/(N-1);let d=0;
+  for(let i=1;i<p.length;i++){let a=p[i-1],b=p[i],s=dist(a,b);while(s&&d+s>=st&&o.length<N){const t=(st-d)/s;a=[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];o.push(a);s=dist(a,b);d=0}d+=s}
+  while(o.length<N)o.push(p[p.length-1]);return o};
+const route=s=>[...s].filter((c,i)=>c!==s[i-1]).map(c=>POS[c]);
+const WORDS=[],TPL=[],BY=new Map();
+const add=(w,f,extra)=>{if(BY.has(w)){if(extra)put(BY.get(w),extra);return}
+  const o={w,f,sp:[]};WORDS.push(o);BY.set(w,o);spell(w).forEach(s=>put(o,s));if(extra)put(o,extra)};
+const put=(o,s)=>{if(o.sp.includes(s)||!/^[a-z]+$/.test(s))return;o.sp.push(s);const r=route(s);TPL.push({o,s,a:r[0],z:r[r.length-1],L:len(r),p:sample(r)})};
+TIERS.forEach((t,i)=>t.trim().split(/\s+/).forEach(w=>add(w,[1.5,.7,0][i])));
+const NEXT={};PHRASES.split('|').forEach(p=>{const a=p.split(' ');a.forEach((w,i)=>{add(w,0);if(i)((NEXT[a[i-1]]??=[]).includes(w)||NEXT[a[i-1]].push(w))})});
+const match=(path,prev)=>{const p=sample(path),L=len(path),a=path[0],z=path[path.length-1],best=new Map();
+  for(const t of TPL){const da=dist(a,t.a),dz=dist(z,t.z);if(da>1.7||dz>1.9||Math.abs(L-t.L)>1.6+.4*t.L)continue;
+    let d=0;for(let i=0;i<N;i++)d+=dist(p[i],t.p[i]);d/=N;
+    const s=-(d*d)/.22-(da*da+dz*dz)*.45-Math.abs(L-t.L)*.35+t.o.f+(NEXT[prev]?.includes(t.o.w)?1.5:0);
+    if(!(best.get(t.o)>=s))best.set(t.o,s)}
+  return[...best].sort((x,y)=>y[1]-x[1]).slice(0,4).map(x=>x[0].w)};
+
+// ---------- Letter-by-letter fallback ----------
+const RC=[['ksh','ಕ್ಷ'],['kh','ಖ'],['gh','ಘ'],['ch','ಚ'],['jh','ಝ'],['th','ತ'],['dh','ಧ'],['ph','ಫ'],['bh','ಭ'],['sh','ಶ'],...Object.entries({k:'ಕ',g:'ಗ',c:'ಕ',j:'ಜ',t:'ಟ',d:'ಡ',n:'ನ',p:'ಪ',f:'ಫ',b:'ಬ',m:'ಮ',y:'ಯ',r:'ರ',l:'ಲ',v:'ವ',w:'ವ',s:'ಸ',h:'ಹ',q:'ಕ',x:'ಕ್ಸ',z:'ಜ'})];
+const RV=[['aa','ಆ','ಾ'],['ai','ಐ','ೈ'],['au','ಔ','ೌ'],['ee','ಈ','ೀ'],['oo','ಊ','ೂ'],['a','ಅ',''],['i','ಇ','ಿ'],['u','ಉ','ು'],['e','ಎ','ೆ'],['o','ಒ','ೊ']];
+const toKn=s=>{let o='',c=false;while(s){const v=RV.find(x=>s.startsWith(x[0]));
+  if(v){o+=c?v[2]:v[1];c=false;s=s.slice(v[0].length);continue}
+  if(c)o+='್';if(/^(n[kgcjtd]|m[pb])/.test(s)&&o&&!c){o+='ಂ';s=s.slice(1);continue}
+  const k=RC.find(x=>s.startsWith(x[0]));o+=k[1];c=true;s=s.slice(k[0].length)}return c?o+'್':o};
+const typed=s=>{const hit=(f)=>WORDS.filter(o=>o.sp.some(f)).sort((a,b)=>b.f-a.f).map(o=>o.w);
+  return[...new Set([...hit(x=>x===s),toKn(s),...hit(x=>x.startsWith(s))])].slice(0,3).concat(s)};
+
+// ---------- Interface ----------
+let text='',buf='',cands=[],swiped=null,seen=0,first=0,listed=0,ti=0,counted=false;
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch{return null}};
+let learned=store('kn-words');if(!Array.isArray(learned))learned=[];
+learned.forEach(([w,s])=>add(w,1,s));
+text=store('kn-text')??'ನಿಮಗೂ ಹೊಸ ವರ್ಷದ ';
+$('count').textContent=WORDS.length;
+$('keys').innerHTML=ROWS.map((r,i)=>`<div class="r">${i===2?'<button class="k x" data-k="nl" aria-label="New line"><span>↵</span></button>':''}${[...r].map(k=>`<button class="k" data-k="${k}"><span>${k}</span></button>`).join('')}${i===2?'<button class="k x" data-k="del" aria-label="Delete"><span>⌫</span></button>':''}</div>`).join('')
+ +`<div class="r">${[',','?'].map(k=>`<button class="k" style="flex-basis:12.5%" data-k="${k}"><span>${k}</span></button>`).join('')}<button class="k sp" data-k="sp" aria-label="Space"><span>ಅಂತರ</span></button>${['!','.'].map(k=>`<button class="k" style="flex-basis:12.5%" data-k="${k}"><span>${k}</span></button>`).join('')}</div>`
+ +'<svg id="trail" aria-hidden="true"><polyline id="ghost"/><circle id="dot" r="0"/><polyline id="ink"/></svg>';
+const last=()=>text.trim().split(/\s+/).pop();
+const draw=()=>{const o=$('out');o.textContent=text;if(buf){const u=document.createElement('u');u.textContent=buf;o.append(u)}o.append(document.createElement('i'));o.scrollTop=o.scrollHeight;store('kn-text',text);
+  const list=cands.length?cands:(NEXT[last()]||[]).slice(0,3);
+  $('sug').replaceChildren(...list.map((w,i)=>{const b=document.createElement('button');b.textContent=w;if(cands.length&&(swiped!==null?w===swiped:!i))b.className='on';b.onclick=()=>pick(w);return b}));
+  if(!list.length){const p=document.createElement('p');p.textContent='Slide across the letters of a word';$('sug').append(p)}};
+const learn=(w,s)=>{if(w===s||BY.get(w)?.sp.includes(s))return;add(w,1,s);learned.push([w,s]);store('kn-words',learned);$('count').textContent=WORDS.length};
+const pick=w=>{if(buf){learn(w,buf);text+=w+' ';buf='';cands=[];swiped=null}
+  else if(swiped!==null){text=text.slice(0,-swiped.length-1)+w+' ';swiped=w}
+  else text+=w+' ';
+  draw()};
+const press=k=>{
+  if(/^[a-z]$/.test(k)){if(swiped!==null){swiped=null;cands=[]}buf+=k;cands=typed(buf);return draw()}
+  if(k==='del'){if(buf){buf=buf.slice(0,-1);cands=buf?typed(buf):[]}else if(swiped!==null){text=text.slice(0,-swiped.length-1);swiped=null;cands=[]}
+    else text=[...new Intl.Segmenter('kn').segment(text)].slice(0,-1).map(x=>x.segment).join('');return draw()}
+  const had=buf;if(buf)pick(cands[0]);swiped=null;cands=[];
+  if(k==='sp'){if(!had&&!/\s$/.test(text)&&text)text+=' '}
+  else text=text.replace(/ $/,'')+(k==='nl'?'\n':k+' ');
+  draw()};
+const target=()=>TRY[ti%TRY.length];
+const TRY=['ಶುಭಾಶಯಗಳು','ಹಬ್ಬ','ನಮಸ್ಕಾರ','ಬೆಂಗಳೂರು','ಕನ್ನಡ','ಧನ್ಯವಾದಗಳು','ಹೇಗಿದ್ದೀರಾ','ಚೆನ್ನಾಗಿದೆ','ಊಟ','ಸಂತೋಷ','ಗೊತ್ತಿಲ್ಲ','ಮನೆ','ನಾಳೆ','ಪ್ರೀತಿ','ಒಳ್ಳೆಯದು'];
+const tries=()=>{$('tk').textContent=target();$('tr').textContent=BY.get(target()).sp[0];$('score').textContent=seen?`First guess ${first} of ${seen}, in suggestions ${listed} of ${seen}`:'Each word is scored on your first swipe'};
+const swipe=(path)=>{if(buf)pick(cands[0]);const r=match(path,last());
+  if(r.length){cands=r;if(text&&!/\s$/.test(text))text+=' ';swiped=r[0];text+=r[0]+' '}else{cands=[];swiped=null}
+  if(!counted){counted=true;seen++;first+=r[0]===target();listed+=r.includes(target());tries()}
+  draw();if(!r.length)$('sug').firstChild.textContent='No match. Try again, or tap the letters'};
+
+const K=$('keys');let pts=null,raw=[],down=null,pid=null,box,U,H;
+const geo=()=>{const q=K.querySelector('[data-k=q]').getBoundingClientRect();box=K.getBoundingClientRect();U=q.width;H=q.height;return[q.left,q.top]};
+let org=[0,0];
+const unit=(x,y)=>[(x-org[0])/U,(y-org[1])/H*RY];
+const line=a=>a.map(p=>p.map(n=>n.toFixed(1)).join()).join(' ');
+const ghost=on=>{org=geo();const r=on?route(BY.get(target()).sp[0]).map(([x,y])=>[x*U+org[0]-box.left,y/RY*H+org[1]-box.top]):[];$('ghost').setAttribute('points',line(r));$('dot').setAttribute('r',on?9:0);if(on){$('dot').setAttribute('cx',r[0][0]);$('dot').setAttribute('cy',r[0][1])}$('show').textContent=on?'Hide path':'Path';shown=on};
+let shown=false;
+const end=()=>{down?.classList.remove('hit');pid=null;pts=null;down=null;setTimeout(()=>pid===null&&$('ink').setAttribute('points',''),180)};
+K.addEventListener('pointerdown',e=>{if(pid!==null)return;const b=e.target.closest('.k');if(!b)return;e.preventDefault();pid=e.pointerId;K.setPointerCapture(pid);org=geo();down=b;b.classList.add('hit');pts=[unit(e.clientX,e.clientY)];raw=[[e.clientX-box.left,e.clientY-box.top]]});
+K.addEventListener('pointermove',e=>{if(e.pointerId!==pid||down.dataset.k.length>1||!/[a-z]/.test(down.dataset.k))return;
+  const ev=e.getCoalescedEvents?.()||[];for(const c of ev.length?ev:[e]){pts.push(unit(c.clientX,c.clientY));raw.push([c.clientX-box.left,c.clientY-box.top])}
+  if(len(pts)>.6)$('ink').setAttribute('points',line(raw))});
+K.addEventListener('pointerup',e=>{if(e.pointerId!==pid)return;const p=pts,k=down.dataset.k;end();len(p)>.75&&/^[a-z]$/.test(k)?swipe(p):press(k)});
+K.addEventListener('pointercancel',e=>{if(e.pointerId===pid)end()});
+K.addEventListener('click',e=>{if(e.detail===0){const b=e.target.closest('.k');if(b)press(b.dataset.k)}});
+K.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||(e.target.closest('button')&&/^( |Enter)$/.test(e.key)))return;const k={Backspace:'del',' ':'sp',Enter:'nl'}[e.key]||e.key.toLowerCase();if(/^([a-z,.?!]|del|sp|nl)$/.test(k)){e.preventDefault();press(k)}});
+addEventListener('resize',()=>shown&&ghost(true));
+$('show').onclick=()=>ghost(!shown);
+$('next').onclick=()=>{ti++;counted=false;tries();ghost(shown)};
+$('clear').onclick=()=>{text='';buf='';cands=[];swiped=null;draw()};
+$('copy').onclick=async()=>{let m='Copied';try{await navigator.clipboard.writeText((text+buf).trim())}catch{m='Select text to copy'}$('copy').textContent=m;setTimeout(()=>$('copy').textContent='Copy',1600)};
+$('info').onclick=()=>{const a=$('about');a.hidden=!a.hidden;$('info').setAttribute('aria-expanded',!a.hidden);if(shown)ghost(true)};
+window.swipeTest={match,route,WORDS,TPL,toKn,spell};
+tries();draw();ghost(true);
+document.fonts?.ready.then(()=>shown&&ghost(true));
+}
+</script>
+</body></html>

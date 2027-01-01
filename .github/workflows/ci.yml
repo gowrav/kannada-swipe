@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generated files match the web prototype
+        run: |
+          node tools/make-wordlist.mjs
+          node tools/make-golden.mjs
+          git diff --exit-code -- Sources Tests
+
+      - name: Test the recogniser and typing logic
+        run: swift test
+
+      - name: Build the iPhone app and keyboard, without signing
+        run: |
+          xcodebuild -project ios/KannadaSwipe.xcodeproj -scheme KannadaSwipe \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -20
+          exit ${PIPESTATUS[0]}

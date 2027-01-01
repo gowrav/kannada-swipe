@@ -1,0 +1,75 @@
+import XCTest
+@testable import KannadaSwipeCore
+
+/// Accuracy on computer-generated sloppy swipes. Real thumbs will do worse, so read the
+/// numbers as an upper bound. Each swipe passes near every letter of one spelling, with each
+/// letter's target moved by random noise, and the finger wobbling a little in between.
+final class SyntheticSwipeTests: XCTestCase {
+    /// Small repeatable random number generator, so the test gives the same result every run.
+    struct Random {
+        var state: UInt64
+        mutating func next() -> Double {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Double(state >> 11) / Double(1 << 53)
+        }
+        mutating func gaussian() -> Double {
+            let u = max(next(), 1e-12), v = next()
+            return (-2 * log(u)).squareRoot() * cos(2 * .pi * v)
+        }
+    }
+
+    static func sloppySwipe(_ spelling: String, noise: Double, random: inout Random) -> [SwipePoint] {
+        let keys = KeyGrid.route(spelling).map {
+            SwipePoint(x: $0.x + random.gaussian() * noise, y: $0.y + random.gaussian() * noise)
+        }
+        guard var last = keys.first else { return [] }
+        var path = [last]
+        for key in keys.dropFirst() {
+            let steps = max(2, Int(SwipeEngine.distance(last, key) / 0.25))
+            for i in 1...steps {
+                let t = Double(i) / Double(steps)
+                let wobble = i == steps ? 0 : noise * 0.2
+                path.append(SwipePoint(x: last.x + t * (key.x - last.x) + random.gaussian() * wobble,
+                                       y: last.y + t * (key.y - last.y) + random.gaussian() * wobble))
+            }
+            last = key
+        }
+        return path
+    }
+
+    func accuracy(noise: Double) -> (first: Double, listed: Double, count: Int) {
+        let engine = SwipeEngine()
+        var random = Random(state: 2027)
+        var first = 0, listed = 0, count = 0
+        for word in engine.words {
+            for spelling in engine.spellings(of: word) {
+                let result = engine.match(path: Self.sloppySwipe(spelling, noise: noise, random: &random))
+                count += 1
+                if result.first == word { first += 1 }
+                if result.contains(word) { listed += 1 }
+            }
+        }
+        return (Double(first) / Double(count), Double(listed) / Double(count), count)
+    }
+
+    func testAccuracyOnSloppySwipes() {
+        // Floors sit a little under what this generator measures, to catch regressions.
+        let floors: [(noise: Double, first: Double, listed: Double)] = [
+            (0.15, 0.92, 0.98), (0.25, 0.90, 0.98), (0.35, 0.86, 0.97),
+        ]
+        for floor in floors {
+            let got = accuracy(noise: floor.noise)
+            print(String(format: "noise %.2f: first guess %.1f%%, in top four %.1f%% of %d spellings",
+                         floor.noise, got.first * 100, got.listed * 100, got.count))
+            XCTAssertGreaterThanOrEqual(got.first, floor.first, "first guess at noise \(floor.noise)")
+            XCTAssertGreaterThanOrEqual(got.listed, floor.listed, "top four at noise \(floor.noise)")
+        }
+    }
+
+    func testMatchingIsFastEnough() {
+        let engine = SwipeEngine()
+        var random = Random(state: 7)
+        let path = Self.sloppySwipe("shubhashayagalu", noise: 0.25, random: &random)
+        measure { for _ in 0..<100 { _ = engine.match(path: path) } }
+    }
+}
