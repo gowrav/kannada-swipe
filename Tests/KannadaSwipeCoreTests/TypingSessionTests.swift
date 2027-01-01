@@ -126,6 +126,22 @@ final class TypingSessionTests: XCTestCase {
         XCTAssertLessThan(waits[characters - 1], waits[0], "repeats get faster")
     }
 
+    /// Words the session reports for the optional word count, with take-backs netted out.
+    func testWordsUsedAreReportedAndTakenBack() {
+        var used: [String: Int] = [:]
+        session.onWordUsed = { used[$0, default: 0] += $1 }
+        swipe("namaskara")
+        swipe("kannada")
+        session.delete()                    // removes ಕನ್ನಡ: taken back
+        swipe("madi")
+        let other = session.suggestions[1]
+        session.pick(other)                 // replaces the swiped word
+        tap("mane")
+        session.space()                     // tapped letters become ಮನೆ
+        session.pick("ಬಾ")                  // a next-word suggestion
+        XCTAssertEqual(used.filter { $0.value != 0 }, ["ನಮಸ್ಕಾರ": 1, other: 1, "ಮನೆ": 1, "ಬಾ": 1])
+    }
+
     func testDeleteInAnAppThatReportsLate() {
         doc.text = "ಹೊಸ "
         doc.reportsLate = true

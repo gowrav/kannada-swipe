@@ -31,6 +31,10 @@ public final class TypingSession {
 
     /// Called when a new word or spelling is learned, so the caller can save it.
     public var onLearn: ((_ word: String, _ spelling: String) -> Void)?
+    /// Called with 1 when a word goes into the text (swiped, picked, or tapped letters turned
+    /// into a word), and with -1 when this session takes it back: delete right after a swipe,
+    /// or another suggestion picked in its place. For the optional word count.
+    public var onWordUsed: ((_ word: String, _ change: Int) -> Void)?
 
     public init(engine: SwipeEngine, document: TextDocument) {
         self.engine = engine
@@ -73,6 +77,7 @@ public final class TypingSession {
             candidates = composing.isEmpty ? [] : engine.typed(composing)
         } else if let word = swiped {
             removeSuffix(word + " ")
+            onWordUsed?(word, -1)
             swiped = nil
             candidates = []
         } else {
@@ -89,6 +94,7 @@ public final class TypingSession {
             composing = ""
         } else if let word = swiped {
             removeSuffix(word + " ")
+            onWordUsed?(word, -1)
         } else {
             let before = document.textBeforeCursor
             if before.last?.isNewline == true {
@@ -157,11 +163,13 @@ public final class TypingSession {
             swiped = nil
         } else if let old = swiped {
             removeSuffix(old + " ")
+            onWordUsed?(old, -1)
             swiped = word
         } else {
             separate()
         }
         document.insert(word + " ")
+        onWordUsed?(word, 1)
         autoSpaced = true
     }
 
@@ -180,6 +188,7 @@ public final class TypingSession {
         separate()
         swiped = best
         document.insert(best + " ")
+        onWordUsed?(best, 1)
         autoSpaced = true
         return true
     }

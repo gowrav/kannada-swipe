@@ -23,7 +23,7 @@ without switching keyboards.
 | `Sources/KannadaSwipeCore/` | Swift package with the word list, spelling rules, swipe matcher and typing logic. No UI. |
 | `Tests/` | Tests for the package, including a check that it gives the same answers as the prototype. |
 | `ios/` | The iPhone app and its keyboard extension. |
-| `tools/` | Scripts that copy the word list and reference answers out of `web/index.html`. |
+| `tools/` | Scripts that build the word lists, compare them, and merge shared word counts. |
 
 ## How it works
 
@@ -44,8 +44,49 @@ without switching keyboards.
 
 ## Privacy
 
-The keyboard works fully on the device. It makes no network requests and does not ask for
-"Allow Full Access". Learned words are kept in the keyboard's own storage on the phone.
+The keyboard works fully on the device and makes no network requests. Learned words are kept
+in the keyboard's own storage on the phone. It works fully with "Allow Full Access" off, and
+that is how it should be left unless you use the word count below.
+
+### Optional: share which Kannada words you use
+
+To help improve the word list, the keyboard can count the Kannada words you use, so that you
+can share the counts. It is off unless you turn it on in the Kannada Swipe app, under "Help
+improve the word list". What it does and does not do:
+
+- It keeps one number per Kannada word you swipe or type and keep: how many times you used
+  it. A swiped word that delete or another suggestion takes back at once is not counted.
+- It keeps no sentences, no word order or word pairs, no times, and nothing that identifies
+  you or the phone.
+- It skips any word with digits or English letters, and fields for email, web addresses,
+  numbers, phone numbers, one-time codes, user names, passwords and card details. (iOS already
+  keeps other keyboards out of password fields.)
+- Nothing is sent anywhere. The app shows the list, lets you delete words or clear them all,
+  and has a Share button that makes a file of the words used at least 3 times, one
+  `word<TAB>count` line each. You choose where it goes, through the usual share sheet.
+- It needs "Allow Full Access", because iOS only lets a keyboard share a file with its own app
+  (through an App Group) when that is on. iOS warns that a keyboard with Full Access could send
+  what you type over the network; this one has no code that does. With Full Access off, the
+  keyboard works as before and simply does not count.
+- Turning counting off stops it. The list stays until you clear it.
+
+The App Group is off in the project as shipped, because Xcode cannot register one from the
+command line for a free Apple ID, and the build then fails to sign. Until it is on, the app
+shows the word count as not available. To turn it on: open `ios/KannadaSwipe.xcodeproj` in
+Xcode, and for both targets add the App Groups capability with `group.org.kannadaswipe.app`
+under Signing & Capabilities, which should register the group for your team (this step has
+not yet been tried with a free Apple ID). Then set
+`WORD_COUNT_ENTITLEMENTS: WordCount.entitlements` in `ios/project.yml` and run
+`cd ios && xcodegen`. If you use your own bundle identifiers, use your own group name too, in
+`ios/WordCount.entitlements` and in `WordUsage.appGroup`.
+
+To use shared files, add them up with `tools/merge-contributions.py`, which keeps only whole
+Kannada words, and mix the result in like any other source:
+
+```sh
+tools/merge-contributions.py counted/shared kannada-word-counts*.tsv
+tools/mix-model.py models/mix 100000 600000 counted/web=0.85 counted/chat=0.1 counted/shared=0.05
+```
 
 ## Run the tests
 
@@ -84,7 +125,7 @@ on the phone.
    The keyboard's identifier must start with the app's.
 3. Connect the iPhone, choose it as the destination, and press Run.
 4. On the phone: Settings, General, Keyboard, Keyboards, Add New Keyboard, Kannada Swipe.
-   Leave Allow Full Access off.
+   Leave Allow Full Access off unless you use the optional word count (see "Privacy").
 
 With a free Apple ID the install lasts 7 days, then needs Run again.
 

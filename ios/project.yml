@@ -14,6 +14,12 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1,2"
+    # The optional word count needs an App Group shared by the app and the keyboard. Xcode
+    # cannot register one from the command line for a free (personal) team, so it is off by
+    # default and the word count then shows as not available. To turn it on, register
+    # group.org.kannadaswipe.app once (see README, "Privacy") and set this to
+    # WordCount.entitlements. The group must match WordUsage.appGroup.
+    WORD_COUNT_ENTITLEMENTS: ""
 targets:
   KannadaSwipe:
     type: application
@@ -22,14 +28,21 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.kannadaswipe.app
+        CODE_SIGN_ENTITLEMENTS: $(WORD_COUNT_ENTITLEMENTS)
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kannada Swipe
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+    # For the optional word count: see WORD_COUNT_ENTITLEMENTS above.
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS:
+          enabled: 1
     dependencies:
       - target: KannadaSwipeKeyboard
+      - package: KannadaSwipeCore
   KannadaSwipeKeyboard:
     type: app-extension
     platform: iOS
@@ -47,11 +60,18 @@ targets:
             IsASCIICapable: false
             PrefersRightToLeft: false
             PrimaryLanguage: kn
-            # Full Access stays off: the keyboard has no network or shared storage.
-            RequestsOpenAccess: false
+            # Full Access is asked for only so the optional word count can reach the file it
+            # shares with the app. The keyboard works fully without it and never uses the network.
+            RequestsOpenAccess: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.kannadaswipe.app.keyboard
+        CODE_SIGN_ENTITLEMENTS: $(WORD_COUNT_ENTITLEMENTS)
+    # For the optional word count: see WORD_COUNT_ENTITLEMENTS above.
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS:
+          enabled: 1
     dependencies:
       - package: KannadaSwipeCore
   KannadaSwipeUITests:

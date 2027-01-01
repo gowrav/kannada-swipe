@@ -1,11 +1,13 @@
 import UIKit
 import KannadaSwipeCore
 
-/// The keyboard. It works fully on the device: no network, and Full Access stays off.
+/// The keyboard. It works fully on the device and never uses the network. Full Access is only
+/// used by the optional word count, which is off unless turned on in the app.
 final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate {
     private let bar = SuggestionBar()
     private let keyboard = KeyboardView()
     private var session: TypingSession!
+    private let usage = UsageCounter()
     private var heightConstraint: NSLayoutConstraint!
 
     private static let idleMessage = "Slide across the letters of a word"
@@ -19,6 +21,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         let quick = SwipeEngine(vocabulary: .builtIn, learned: LearnedWords.load())
         session = TypingSession(engine: quick, document: ProxyDocument(controller: self))
         session.onLearn = LearnedWords.add
+        session.onWordUsed = { [weak self] word, change in self?.countUse(word, change) }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let full = SwipeEngine(vocabulary: .full, learned: LearnedWords.load())
             DispatchQueue.main.async { self?.session.engine = full }
@@ -58,6 +61,26 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         let rowHeight: CGFloat = screen.width > screen.height ? 40 : 54
         let height = 44 + 4 * rowHeight + 2
         if heightConstraint.constant != height { heightConstraint.constant = height }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // Without Full Access the shared settings and file cannot be reached, so counting stays off.
+        usage.active = hasFullAccess && WordUsage.isOn
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        usage.save()
+    }
+
+    /// Counts a word for the optional word count, unless the field is one that must be skipped.
+    private func countUse(_ word: String, _ change: Int) {
+        guard usage.active else { return }
+        let proxy = textDocumentProxy
+        let contentType = proxy.textContentType.flatMap { $0?.rawValue }
+        guard WordUsage.allowsCollection(keyboardType: proxy.keyboardType?.rawValue ?? 0, contentType: contentType) else { return }
+        usage.count(word, change)
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
