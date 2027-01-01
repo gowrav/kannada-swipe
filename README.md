@@ -51,6 +51,12 @@ competing, the first guess is right about 89% of the time and the right word is 
 suggestions about 99% of the time. With only the 391 words it was 94% and 99.9%. Real thumbs
 will do worse.
 
+The keyboard also knows which words tend to follow which (400,000 word pairs counted from the
+same text). On pairs of words from text the counts were not taken from, the first guess is
+right 87% of the time without the previous word and 90% with it; for very sloppy swipes it is
+67% and 76%. After a space, the suggestion bar offers likely next words. The text is mostly
+news and web pages, so chat-style Kannada is predicted less well.
+
 ## Put it on your iPhone
 
 You need a Mac with Xcode 16 or later, with the iOS platform installed, and iOS 16 or later
@@ -92,6 +98,9 @@ xcodebuild -project ios/KannadaSwipe.xcodeproj -scheme KannadaSwipe \
   Kannada text in [IndicCorp v2](https://huggingface.co/datasets/ai4bharat/IndicCorpV2) by
   AI4Bharat, which is released as CC0. That text is mostly news and web pages, so chatty spoken
   forms are thin.
+- `Sources/KannadaSwipeCore/Resources/kn-pairs.tsv` holds the 400,000 most common word pairs
+  from the same text, counted with `tools/count-pairs.py`. Each line is the previous word, the
+  next word (both as line numbers in `kn-words.tsv`, from 0) and the count.
 
 ## Changing the word list
 

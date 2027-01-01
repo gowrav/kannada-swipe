@@ -61,6 +61,16 @@ public final class SwipeEngine {
 
     static let sampleCount = 40
 
+    // Scoring weights. The two for word counts were tuned on computer-made swipes of
+    // word pairs from running text that the counts were not taken from.
+    /// Score lost for each tenfold drop in how often a word is used.
+    static let frequencyWeight = 0.5
+    /// Score gained for each tenfold rise in use when the word follows the previous one.
+    static let contextWeight = 1.0
+    static let shapeScale = 0.22
+    static let endWeight = 0.45
+    static let lengthWeight = 0.35
+
     /// One English spelling of one word. The letters live in `letters`, to keep memory low:
     /// the keyboard extension has a tight limit and the full list has a few hundred thousand.
     private struct Template {
@@ -85,6 +95,14 @@ public final class SwipeEngine {
     /// spellings that start and end near where the finger did.
     private var buckets = [[Int32]](repeating: [], count: 26 * 26)
     private var following: [String: [String]] = [:]
+
+    /// How often each word appears in the counted text; 0 for words that are not in it.
+    private var uses: [Float] = []
+    private var topUses = 1.0
+    private var totalUses = 0.0
+    /// Word pairs from the counted text, sorted: previous word times 65536 plus next word.
+    private var pairKeys: [UInt32] = []
+    private var pairUses: [Float] = []
 
     /// - Parameters:
     ///   - learned: words the user added earlier, each with the spelling they typed.
@@ -117,7 +135,16 @@ public final class SwipeEngine {
     }
 
     /// Words that often come after `word`, from the built-in phrases.
-    public func nextWords(after word: String) -> [String] { following[word] ?? [] }
+    public func nextWords(after word: String) -> [String] {
+        var out = following[word] ?? []
+        if let w = byWord[word] {
+            for next in followers(of: w).sorted(by: { $0.uses > $1.uses }).prefix(6)
+            where !out.contains(words[Int(next.word)]) {
+                out.append(words[Int(next.word)])
+            }
+        }
+        return out
+    }
 
     /// Remembers that `spelling` means `word`, so it can be swiped from now on.
     /// - Returns: false if nothing changed.
@@ -132,25 +159,85 @@ public final class SwipeEngine {
     // MARK: Building
 
     /// The large list: one word and its count per line, most common first.
-    private func addCountedWords() {
+    static func countedWords() -> [(word: String, count: Double)] {
         guard let url = Bundle.module.url(forResource: "kn-words", withExtension: "tsv"),
-              let data = try? Data(contentsOf: url) else { return }
-        let text = String(decoding: data, as: UTF8.self)
-        var top = 0.0
-        text.enumerateLines { line, _ in
+              let data = try? Data(contentsOf: url) else { return [] }
+        var out: [(String, Double)] = []
+        String(decoding: data, as: UTF8.self).enumerateLines { line, _ in
             let parts = line.split(separator: "\t")
             guard parts.count == 2, let count = Double(parts[1]), count > 0 else { return }
-            if top == 0 { top = count }
+            out.append((String(parts[0]), count))
+        }
+        return out
+    }
+
+    private func addCountedWords() {
+        let counted = Self.countedWords()
+        guard let top = counted.first?.count else { return }
+        topUses = top
+        var numbers: [Int32] = []
+        numbers.reserveCapacity(counted.count)
+        defer { addPairs(numbers) }
+        for (word, count) in counted {
+            totalUses += count
+            defer {
+                let w = byWord[word]!
+                numbers.append(w)
+                uses[Int(w)] = Float(count)
+            }
             // The most common word scores 1.5, like the first hand-picked group.
-            // Each tenfold drop in use takes off 0.5.
-            let score = 1.5 + 0.5 * (log10(count) - log10(top))
-            let word = String(parts[0])
-            if let known = self.byWord[word] {
-                self.bonus[Int(known)] = max(self.bonus[Int(known)], score)
+            let score = 1.5 + Self.frequencyWeight * (log10(count) - log10(top))
+            if let known = byWord[word] {
+                bonus[Int(known)] = max(bonus[Int(known)], score)
             } else {
-                self.add(word, bonus: score, compact: true)
+                add(word, bonus: score, compact: true)
             }
         }
+    }
+
+    /// Reads the pair list: previous word's line, next word's line and count, as digits.
+    private func addPairs(_ numbers: [Int32]) {
+        guard let url = Bundle.module.url(forResource: "kn-pairs", withExtension: "tsv"),
+              let data = try? Data(contentsOf: url) else { return }
+        var found: [(key: UInt32, uses: Float)] = []
+        found.reserveCapacity(400_000)
+        var fields = [0, 0, 0], field = 0
+        for byte in data {
+            if byte >= 48, byte <= 57 {
+                fields[field] = fields[field] * 10 + Int(byte - 48)
+            } else if byte == 9 {
+                field = min(field + 1, 2)
+            } else if byte == 10 {
+                if field == 2, fields[0] < numbers.count, fields[1] < numbers.count,
+                   numbers[fields[0]] < 65536, numbers[fields[1]] < 65536 {
+                    found.append((UInt32(numbers[fields[0]]) << 16 | UInt32(numbers[fields[1]]), Float(fields[2])))
+                }
+                fields = [0, 0, 0]
+                field = 0
+            }
+        }
+        found.sort { $0.key < $1.key }
+        pairKeys = found.map(\.key)
+        pairUses = found.map(\.uses)
+    }
+
+    /// The words seen after `previous` in the counted text, each with how many times
+    /// it would be used in the whole text if it always followed at that rate.
+    private func followers(of previous: Int32) -> [(word: Int32, uses: Double)] {
+        guard previous < 65536, uses[Int(previous)] > 0 else { return [] }
+        let from = UInt32(previous) << 16
+        var low = 0, high = pairKeys.count
+        while low < high {
+            let middle = (low + high) / 2
+            if pairKeys[middle] < from { low = middle + 1 } else { high = middle }
+        }
+        var out: [(Int32, Double)] = []
+        let scale = totalUses / Double(uses[Int(previous)])
+        while low < pairKeys.count, pairKeys[low] >> 16 == UInt32(previous) {
+            out.append((Int32(pairKeys[low] & 0xffff), Double(pairUses[low]) * scale))
+            low += 1
+        }
+        return out
     }
 
     private func add(_ word: String, bonus score: Double, extraSpelling: String? = nil, compact: Bool = false) {
@@ -161,6 +248,7 @@ public final class SwipeEngine {
         let w = Int32(words.count)
         words.append(word)
         bonus.append(score)
+        uses.append(0)
         byWord[word] = w
         firstTemplate.append(Int32(templates.count))
         templateCount.append(0)
@@ -215,6 +303,14 @@ public final class SwipeEngine {
         let p = Self.resample(path)
         let length = Self.length(path)
         let expected = Set((previous.flatMap { following[$0] } ?? []).compactMap { byWord[$0] })
+        // Words that often follow the previous one score as if they were that much more common.
+        var inContext: [Int32: Double] = [:]
+        if let before = previous.flatMap({ byWord[$0] }) {
+            for next in followers(of: before) {
+                let w = Int(next.word)
+                inContext[next.word] = bonus[w] + Self.contextWeight * log10(1 + next.uses / Double(uses[w]))
+            }
+        }
         // For each word: its best score, and the earliest spelling that was in range.
         var best: [Int32: (score: Double, seen: Int32)] = [:]
         var route: [SwipePoint] = []
@@ -225,7 +321,7 @@ public final class SwipeEngine {
             for last in 0..<26 {
                 let dz = Self.distance(z, KeyGrid.centers[last])
                 if dz > 1.9 { continue }
-                let ends = (da * da + dz * dz) * 0.45
+                let ends = (da * da + dz * dz) * Self.endWeight
                 for t in buckets[first * 26 + last] {
                     let template = templates[Int(t)]
                     let dl = abs(length - template.length)
@@ -233,8 +329,8 @@ public final class SwipeEngine {
                     route.removeAll(keepingCapacity: true)
                     KeyGrid.appendRoute(spellingBytes(t), to: &route)
                     let d = Self.meanDistance(p, toResampled: route, length: template.length)
-                    let score = -(d * d) / 0.22 - ends - dl * 0.35
-                        + bonus[Int(template.word)] + (expected.contains(template.word) ? 1.5 : 0)
+                    let score = -(d * d) / Self.shapeScale - ends - dl * Self.lengthWeight
+                        + (inContext[template.word] ?? bonus[Int(template.word)]) + (expected.contains(template.word) ? 1.5 : 0)
                     if let old = best[template.word] {
                         best[template.word] = (max(old.score, score), min(old.seen, t))
                     } else {

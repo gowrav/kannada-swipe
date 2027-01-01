@@ -75,6 +75,37 @@ final class SyntheticSwipeTests: XCTestCase {
 
     static let full = SwipeEngine()
 
+    /// Word pairs from running text that the word counts were not taken from, so words
+    /// come up as often as they do in real writing. Swipes the second word of each pair.
+    func testRunningTextWithAndWithoutThePreviousWord() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "running-text", withExtension: "tsv", subdirectory: "Fixtures"))
+        let pairs = try String(contentsOf: url, encoding: .utf8).split(separator: "\n").prefix(1000)
+            .map { $0.split(separator: "\t").map(String.init) }
+        func firstGuess(noise: Double, context: Bool) -> Double {
+            var random = Random(state: 5)
+            var right = 0, count = 0
+            for pair in pairs {
+                guard let spelling = Transliteration.commonSpellings(of: pair[1]).first, spelling.utf8.count > 1 else { continue }
+                let path = Self.sloppySwipe(spelling, noise: noise, random: &random)
+                count += 1
+                if Self.full.match(path: path, previous: context ? pair[0] : nil).first == pair[1] { right += 1 }
+            }
+            return Double(right) / Double(count)
+        }
+        for noise in [0.25, 0.4] {
+            let without = firstGuess(noise: noise, context: false), with = firstGuess(noise: noise, context: true)
+            print(String(format: "running text, noise %.2f: first guess %.1f%% alone, %.1f%% knowing the previous word",
+                         noise, without * 100, with * 100))
+            XCTAssertGreaterThan(with, without)
+            XCTAssertGreaterThanOrEqual(with, noise < 0.3 ? 0.88 : 0.74)
+        }
+    }
+
+    func testSuggestsWhatUsuallyComesNext() {
+        XCTAssertFalse(Self.full.nextWords(after: "ಧನ್ಯವಾದ").isEmpty || Self.full.nextWords(after: "ಮತ್ತು").isEmpty)
+        print("after ನಾನು:", Self.full.nextWords(after: "ನಾನು"), "after ಹೇಗೆ:", Self.full.nextWords(after: "ಹೇಗೆ"))
+    }
+
     func testFullListKnowsEverydayWords() {
         let engine = Self.full
         XCTAssertGreaterThan(engine.wordCount, 50000)
