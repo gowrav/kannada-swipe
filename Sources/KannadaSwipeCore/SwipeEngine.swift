@@ -106,7 +106,9 @@ public final class SwipeEngine {
 
     /// - Parameters:
     ///   - learned: words the user added earlier, each with the spelling they typed.
-    public init(vocabulary: Vocabulary = .full, learned: [(word: String, spelling: String)] = []) {
+    ///   - model: a folder holding other `kn-words.tsv` and `kn-pairs.tsv` files to use for the
+    ///     large list in place of the built-in ones. Made with `tools/mix-model.py`.
+    public init(vocabulary: Vocabulary = .full, learned: [(word: String, spelling: String)] = [], model: URL? = nil) {
         for tier in WordList.tiers {
             for word in tier.words.split(whereSeparator: \.isWhitespace) {
                 add(String(word), bonus: tier.bonus)
@@ -121,13 +123,15 @@ public final class SwipeEngine {
                 }
             }
         }
-        if vocabulary == .full { addCountedWords() }
+        if vocabulary == .full { addCountedWords(from: model) }
         for item in learned { add(item.word, bonus: 1, extraSpelling: item.spelling) }
     }
 
     public var wordCount: Int { words.count }
     public var spellingCount: Int { templates.count }
+    public var pairCount: Int { pairKeys.count }
     public var allWords: [String] { words }
+    public func knows(_ word: String) -> Bool { byWord[word] != nil }
 
     public func spellings(of word: String) -> [String] {
         guard let w = byWord[word] else { return [] }
@@ -159,9 +163,13 @@ public final class SwipeEngine {
     // MARK: Building
 
     /// The large list: one word and its count per line, most common first.
-    static func countedWords() -> [(word: String, count: Double)] {
-        guard let url = Bundle.module.url(forResource: "kn-words", withExtension: "tsv"),
-              let data = try? Data(contentsOf: url) else { return [] }
+    private static func file(_ name: String, in model: URL?) -> Data? {
+        let url = model?.appendingPathComponent(name + ".tsv") ?? Bundle.module.url(forResource: name, withExtension: "tsv")
+        return url.flatMap { try? Data(contentsOf: $0) }
+    }
+
+    static func countedWords(from model: URL? = nil) -> [(word: String, count: Double)] {
+        guard let data = file("kn-words", in: model) else { return [] }
         var out: [(String, Double)] = []
         String(decoding: data, as: UTF8.self).enumerateLines { line, _ in
             let parts = line.split(separator: "\t")
@@ -171,13 +179,13 @@ public final class SwipeEngine {
         return out
     }
 
-    private func addCountedWords() {
-        let counted = Self.countedWords()
+    private func addCountedWords(from model: URL?) {
+        let counted = Self.countedWords(from: model)
         guard let top = counted.first?.count else { return }
         topUses = top
         var numbers: [Int32] = []
         numbers.reserveCapacity(counted.count)
-        defer { addPairs(numbers) }
+        defer { addPairs(numbers, from: model) }
         for (word, count) in counted {
             totalUses += count
             defer {
@@ -196,9 +204,8 @@ public final class SwipeEngine {
     }
 
     /// Reads the pair list: previous word's line, next word's line and count, as digits.
-    private func addPairs(_ numbers: [Int32]) {
-        guard let url = Bundle.module.url(forResource: "kn-pairs", withExtension: "tsv"),
-              let data = try? Data(contentsOf: url) else { return }
+    private func addPairs(_ numbers: [Int32], from model: URL?) {
+        guard let data = Self.file("kn-pairs", in: model) else { return }
         var found: [(key: UInt32, uses: Float)] = []
         found.reserveCapacity(400_000)
         var fields = [0, 0, 0], field = 0

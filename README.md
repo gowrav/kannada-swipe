@@ -102,6 +102,25 @@ xcodebuild -project ios/KannadaSwipe.xcodeproj -scheme KannadaSwipe \
   from the same text, counted with `tools/count-pairs.py`. Each line is the previous word, the
   next word (both as line numbers in `kn-words.tsv`, from 0) and the count.
 
+## Comparing word-list models
+
+To try other text sources, count each one, mix them in chosen shares, and compare the
+resulting models on text none of them has seen:
+
+```sh
+tools/count-text.py some-text.txt counted/some          # words, pairs and a held-back test sample
+tools/mix-model.py models/mix 50000 400000 counted/news=0.5 counted/some=0.5
+tools/compare-models.sh "mix=models/mix" "chat=counted/chat/heldout.tsv"
+```
+
+The comparison prints, for each model and test, the share of words the model knows at all,
+how often the first guess is right, and how often the right word is among the four
+suggestions. First results, 50,000 words each, tested on casual YouTube comments
+([KanHope](https://github.com/adeepH/kan_hope), CC BY 4.0): the news and web model knows 77%
+of the words and gets 65% right first time; a model from Kannada Wikisource books knows 64%
+and gets 53%. So books do not help with casual writing, and the main weakness is words the
+keyboard has never seen.
+
 ## Changing the word list
 
 For the hand-picked words, edit `TIERS` and `PHRASES` in `web/index.html`, then run:
