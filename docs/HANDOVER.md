@@ -18,7 +18,7 @@ The owner has not yet chosen which task comes first, or tested Indic Keyboard.
 
 ## Task A: iPhone keyboard
 
-Repo: `gowrav/kannada-swipe` (public, so GitHub's standard macOS runners are free). The owner chose the MIT licence on 1 January 2027, including for commercial use.
+Repo: `gowrav/kannada-swipe` (public, so GitHub's standard macOS runners are free). The owner chose the Mozilla Public License 2.0 on 1 January 2027, so commercial use is allowed and changes to these files must be shared.
 
 Build an app plus a custom keyboard extension, in Swift:
 
@@ -96,7 +96,7 @@ Known limits:
 ## Licences to settle before growing the word list
 
 - The `jishnu7/dictionaries` repo is GPLv2, and its Kannada `lexicon.txt` derives from Alar (ODbL v1.0).
-- Do not copy its data into an MIT repo. GPL code and data in App Store apps is also a known point of conflict. Ask the maintainer, or find a word list with permissive terms.
+- Do not copy its data into this MPL 2.0 repo. GPL code and data in App Store apps is also a known point of conflict. Ask the maintainer, or find a word list with permissive terms.
 - FUTO Swipe (https://swipe.futo.tech/) offers swipe models under its own licence, which requires a visible credit. Read it before use.
 
 ## Ask the owner before

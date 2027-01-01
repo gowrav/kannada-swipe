@@ -78,5 +78,6 @@ swift test
 
 ## Licence
 
-[MIT](LICENSE). You may use, change and sell this, including in commercial products, as long as
-the copyright notice and licence text stay with it.
+[Mozilla Public License 2.0](LICENSE). You may use this for free or for profit, including inside
+closed-source and paid apps. If you change any of the files in this repo and distribute the
+result, you must publish your changed versions of those files under the same licence.
