@@ -38,13 +38,15 @@ final class KeyboardView: UIView {
     private var keys: [Key] = []
     private var showingSymbols = false
     private var laidOutFor: (CGSize, Bool, Bool)?
-    private let trail = CAShapeLayer()
+    private let trail = SwipeTrail()
+    private let preview = KeyPreview()
 
     // One finger at a time is followed. A second finger finishes the first as a tap.
     private var finger: UITouch?
     private var downKey: Key?
     private var path: [SwipePoint] = []
-    private var rawPath: [CGPoint] = []
+    /// Length of `path` in key widths, kept as it grows so each move costs the same.
+    private var pathLength = 0.0
     private var repeatTimer: Timer?
 
     private static let keyColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.30) : .white }
@@ -54,13 +56,10 @@ final class KeyboardView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
-        trail.fillColor = nil
-        trail.strokeColor = UIColor.systemOrange.withAlphaComponent(0.7).cgColor
-        trail.lineWidth = 7
-        trail.lineCap = .round
-        trail.lineJoin = .round
         trail.zPosition = 10
         layer.addSublayer(trail)
+        preview.layer.zPosition = 20
+        addSubview(preview)
         globeButton.setImage(UIImage(systemName: "globe"), for: .normal)
         globeButton.tintColor = .label
         globeButton.accessibilityLabel = "Next keyboard"
@@ -76,6 +75,7 @@ final class KeyboardView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         trail.frame = bounds
+        bringSubviewToFront(preview)
         if let done = laidOutFor, done == (bounds.size, showingSymbols, showsGlobe) { return }
         laidOutFor = (bounds.size, showingSymbols, showsGlobe)
         rebuild()
@@ -193,6 +193,15 @@ final class KeyboardView: UIView {
         return keys.min { distance($0.frame, point) < distance($1.frame, point) }
     }
 
+    /// What the enlarged key above the finger shows. Only for keys that type a character.
+    private func previewText(_ kind: KeyKind) -> String? {
+        switch kind {
+        case .letter(let c): return String(c)
+        case .symbol(let s), .punctuation(let s): return s
+        default: return nil
+        }
+    }
+
     private func distance(_ rect: CGRect, _ p: CGPoint) -> CGFloat {
         let dx = max(rect.minX - p.x, 0, p.x - rect.maxX), dy = max(rect.minY - p.y, 0, p.y - rect.maxY)
         return dx * dx + dy * dy
@@ -212,7 +221,7 @@ final class KeyboardView: UIView {
         guard let touch = touches.first else { return }
         if finger != nil {
             // Fast two-thumb typing: the first key counts as soon as the second goes down.
-            guard SwipeEngine.length(path) <= 0.75 else { return }
+            guard pathLength <= 0.75 else { return }
             finish(cancelled: false)
         }
         let point = touch.location(in: self)
@@ -220,8 +229,14 @@ final class KeyboardView: UIView {
         finger = touch
         downKey = key
         path = [swipePoint(point)]
-        rawPath = [point]
+        pathLength = 0
+        // Layers take fixed colours, so this follows light or dark mode at each touch.
+        trail.color = UIColor.systemOrange.resolvedColor(with: traitCollection)
+        trail.begin(at: point)
         key.cap.backgroundColor = Self.pressedColor
+        if let text = previewText(key.kind) {
+            preview.show(text, above: key.cap.frame, within: bounds)
+        }
         if key.kind == .delete {
             delegate?.keyboardView(self, didPress: .delete)
             repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
@@ -237,14 +252,15 @@ final class KeyboardView: UIView {
         guard let finger, touches.contains(finger), isLetterDown else { return }
         for touch in event?.coalescedTouches(for: finger) ?? [finger] {
             let point = touch.location(in: self)
-            path.append(swipePoint(point))
-            rawPath.append(point)
+            let next = swipePoint(point)
+            if let last = path.last { pathLength += hypot(next.x - last.x, next.y - last.y) }
+            path.append(next)
+            trail.add(point, at: touch.timestamp)
         }
-        if SwipeEngine.length(path) > 0.6 {
-            let line = UIBezierPath()
-            line.move(to: rawPath[0])
-            rawPath.dropFirst().forEach(line.addLine(to:))
-            trail.path = line.cgPath
+        if pathLength > 0.6 {
+            // A swipe, not a tap: show the finger's path instead of the key.
+            preview.hide()
+            trail.show()
         }
     }
 
@@ -262,18 +278,17 @@ final class KeyboardView: UIView {
         repeatTimer?.invalidate()
         repeatTimer = nil
         guard let key = downKey else { return }
-        let swipePath = path
+        let swipePath = path, swipeLength = pathLength
         key.cap.backgroundColor = restingColor(key.kind)
         finger = nil
         downKey = nil
         path = []
-        rawPath = []
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
-            if self?.finger == nil { self?.trail.path = nil }
-        }
+        pathLength = 0
+        preview.hide()
+        trail.fadeOut()
         guard !cancelled else { return }
 
-        if case .letter = key.kind, SwipeEngine.length(swipePath) > 0.75 {
+        if case .letter = key.kind, swipeLength > 0.75 {
             delegate?.keyboardView(self, didSwipe: swipePath)
             return
         }
@@ -286,5 +301,169 @@ final class KeyboardView: UIView {
         default:
             delegate?.keyboardView(self, didPress: key.kind)
         }
+    }
+}
+
+/// The enlarged copy of a key that shows above the finger while it is tapped.
+final class KeyPreview: UIView {
+    private let label = UILabel()
+
+    private static let fill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.42, alpha: 1) : .white }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isHidden = true
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        backgroundColor = Self.fill
+        layer.cornerRadius = 8
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.3
+        layer.shadowRadius = 2
+        layer.shadowOffset = CGSize(width: 0, height: 1)
+        label.textAlignment = .center
+        label.textColor = .label
+        label.font = .systemFont(ofSize: 34)
+        label.adjustsFontSizeToFitWidth = true
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// - Parameters:
+    ///   - cap: the key's frame. The preview sits just above it, a little wider.
+    ///   - area: the keyboard's bounds. The preview stays inside them sideways, and may rise
+    ///     over the suggestion strip above the keys but no further.
+    func show(_ text: String, above cap: CGRect, within area: CGRect) {
+        let width = max(cap.width + 16, 44), height = max(cap.height + 6, 44)
+        let x = min(max(cap.midX - width / 2, area.minX), area.maxX - width)
+        let y = max(cap.minY - height - 2, area.minY - 40)
+        frame = CGRect(x: x, y: y, width: width, height: height)
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
+        label.frame = bounds.insetBy(dx: 2, dy: 2)
+        label.text = text
+        isHidden = false
+    }
+
+    func hide() {
+        isHidden = true
+    }
+}
+
+/// The line the finger leaves while swiping. The newest part is thick and strong and it
+/// thins and fades towards the older end, which shortens behind the finger, as on Apple's
+/// keyboard. Only the last fraction of a second of points is kept, so drawing costs the same
+/// however long the swipe.
+final class SwipeTrail: CALayer {
+    private static let bands = 6
+    /// How long a point stays on screen, in seconds.
+    private static let lifetime: CFTimeInterval = 0.4
+    private var points: [(point: CGPoint, time: CFTimeInterval)] = []
+    private var segments: [CAShapeLayer] = []
+    private var ticker: CADisplayLink?
+    private var visible = false
+
+    var color: UIColor = .systemOrange {
+        didSet { segments.forEach { $0.strokeColor = color.cgColor } }
+    }
+
+    override init() {
+        super.init()
+        for band in 0..<Self.bands {
+            let segment = CAShapeLayer()
+            segment.fillColor = nil
+            segment.strokeColor = color.cgColor
+            segment.lineCap = .round
+            segment.lineJoin = .round
+            // Band 0 is the newest part.
+            let fresh = 1 - CGFloat(band) / CGFloat(Self.bands)
+            segment.lineWidth = 2 + 5 * fresh
+            segment.opacity = Float(0.15 + 0.7 * fresh)
+            segments.append(segment)
+            addSublayer(segment)
+        }
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Starts a new trail, hidden until `show()`.
+    func begin(at point: CGPoint) {
+        stopTicking()
+        visible = false
+        points = [(point, CACurrentMediaTime())]
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        removeAllAnimations()
+        opacity = 1
+        segments.forEach { $0.path = nil }
+        CATransaction.commit()
+    }
+
+    func add(_ point: CGPoint, at time: CFTimeInterval) {
+        points.append((point, time))
+        if visible { redraw() }
+    }
+
+    func show() {
+        guard !visible else { return }
+        visible = true
+        redraw()
+        // Keep shortening the tail while the finger rests.
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.add(to: .main, forMode: .common)
+        ticker = link
+    }
+
+    /// Fades the whole line out after the finger lifts.
+    func fadeOut() {
+        stopTicking()
+        guard visible else { return clear() }
+        visible = false
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            if self?.visible == false { self?.clear() }
+        }
+        CATransaction.setAnimationDuration(0.2)
+        opacity = 0
+        CATransaction.commit()
+    }
+
+    @objc private func tick() { redraw() }
+
+    private func stopTicking() {
+        ticker?.invalidate()
+        ticker = nil
+    }
+
+    private func clear() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        segments.forEach { $0.path = nil }
+        CATransaction.commit()
+    }
+
+    private func redraw() {
+        let now = CACurrentMediaTime()
+        // Drop old points, but keep the newest two so a resting finger still shows a dot.
+        let cut = points.firstIndex { now - $0.time < Self.lifetime } ?? points.count
+        points.removeFirst(min(cut, max(points.count - 2, 0)))
+        var lines = [UIBezierPath?](repeating: nil, count: Self.bands)
+        var previous: CGPoint?
+        for p in points {
+            let age = (now - p.time) / Self.lifetime * Double(Self.bands)
+            let band = min(Self.bands - 1, max(0, Int(age)))
+            if lines[band] == nil {
+                // Each band starts where the older one ended, so the bands join up.
+                lines[band] = UIBezierPath()
+                lines[band]?.move(to: previous ?? p.point)
+            }
+            lines[band]?.addLine(to: p.point)
+            previous = p.point
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (segment, line) in zip(segments, lines) { segment.path = line?.cgPath }
+        CATransaction.commit()
     }
 }
