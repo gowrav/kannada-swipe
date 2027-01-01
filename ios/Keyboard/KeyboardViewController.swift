@@ -10,6 +10,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private let usage = UsageCounter()
     private var heightConstraint: NSLayoutConstraint!
 
+    private static let englishKey = "types-english"
     private static let idleMessage = "Slide across the letters of a word"
     private static let noMatchMessage = "No match. Try again, or tap the letters"
 
@@ -23,9 +24,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         session.onLearn = LearnedWords.add
         session.onWordUsed = { [weak self] word, change in self?.countUse(word, change) }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let full = SwipeEngine(vocabulary: .full, learned: LearnedWords.load())
+            // A prepared copy is kept from the first start after each install, and read back
+            // in a small fraction of the time.
+            let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let program = Bundle.main.executableURL.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path) }
+            let stamp = "\(program?[.modificationDate] ?? "") \(program?[.size] ?? "")"
+            let full = SwipeEngine.full(savedAt: folder.appendingPathComponent("words.saved"), stamp: stamp,
+                                        learned: LearnedWords.load())
             DispatchQueue.main.async { self?.session.engine = full }
         }
+        session.typesEnglish = UserDefaults.standard.bool(forKey: Self.englishKey)
+        keyboard.english = session.typesEnglish
 
         bar.onPick = { [weak self] word in
             self?.session.pick(word)
@@ -89,8 +99,29 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         refresh()
     }
 
+    override func selectionDidChange(_ textInput: UITextInput?) {
+        super.selectionDidChange(textInput)
+        session?.documentChanged()
+        refresh()
+    }
+
     private func refresh(message: String = KeyboardViewController.idleMessage) {
         bar.show(session.suggestions, highlighted: session.highlighted, message: message)
+        capitaliseSentences()
+    }
+
+    /// In English, shift comes on by itself at the start of a sentence, as on Apple's keyboard.
+    private func capitaliseSentences() {
+        guard session.typesEnglish, keyboard.shift != .locked else { return }
+        let proxy = textDocumentProxy
+        var starts = false
+        if proxy.autocapitalizationType ?? .sentences != .none, (proxy.selectedText ?? "").isEmpty {
+            let before = proxy.documentContextBeforeInput ?? ""
+            let words = before.reversed().drop(while: { $0 == " " })
+            starts = before.isEmpty || before.last?.isNewline == true
+                || (before.last == " " && (words.first.map { ".?!".contains($0) } ?? true))
+        }
+        keyboard.shift = starts ? .once : .off
     }
 
     // MARK: KeyboardViewDelegate
@@ -103,7 +134,12 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         case .space: session.space()
         case .delete: session.delete()
         case .enter: session.newline()
-        case .page, .globe: break
+        case .language:
+            session.typesEnglish.toggle()
+            keyboard.english = session.typesEnglish
+            if !session.typesEnglish, keyboard.shift == .once { keyboard.shift = .off }
+            UserDefaults.standard.set(session.typesEnglish, forKey: Self.englishKey)
+        case .page, .globe, .shift: break
         }
         refresh()
     }
@@ -114,7 +150,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     func keyboardView(_ view: KeyboardView, didSwipe path: [SwipePoint]) {
-        let matched = session.swipe(path: path)
+        let matched = session.swipe(path: path, capital: view.shift != .off)
+        if view.shift == .once { view.shift = .off }
         refresh(message: matched ? Self.idleMessage : Self.noMatchMessage)
     }
 }
@@ -128,6 +165,7 @@ private final class ProxyDocument: TextDocument {
     var textBeforeCursor: String { controller.textDocumentProxy.documentContextBeforeInput ?? "" }
     func insert(_ text: String) { controller.textDocumentProxy.insertText(text) }
     func deleteBackward() { controller.textDocumentProxy.deleteBackward() }
+    var selectedText: String? { controller.textDocumentProxy.selectedText }
 }
 
 /// Words the user taught the keyboard, kept in the keyboard's own storage on the device.

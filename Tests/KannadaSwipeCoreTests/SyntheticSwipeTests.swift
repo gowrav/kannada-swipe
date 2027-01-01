@@ -137,9 +137,11 @@ final class SyntheticSwipeTests: XCTestCase {
         for (spelling, word) in [("mane", "ಮನೆ"), ("sari", "ಸರಿ"), ("nodi", "ನೋಡಿ"), ("bega", "ಬೇಗ")] {
             XCTAssertEqual(engine.match(path: KeyGrid.route(spelling)).first, word, spelling)
         }
-        // Tapped letters are not turned into English words; the letters as typed are the last choice.
-        XCTAssertEqual(engine.typed("hello").last, "hello")
-        XCTAssertFalse(engine.typed("hello").dropLast().contains("hello"))
+        // Tapped letters that spell an English word and no known Kannada word stay English.
+        XCTAssertEqual(engine.typed("hello").first, "hello")
+        // Otherwise the letters as typed are the last choice.
+        XCTAssertEqual(engine.typed("mane").first, "ಮನೆ")
+        XCTAssertEqual(engine.typed("mane").last, "mane")
     }
 
     /// Kannada is the main language: adding English must not cost it accuracy.

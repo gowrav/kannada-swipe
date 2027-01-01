@@ -64,5 +64,19 @@ final class KeyboardUITests: XCTestCase {
         for letter in ["a", "n", "a", "n", "d", "a"] { app.keys[letter].tap() }
         app.keys["Space"].tap()
         XCTAssertEqual(typed, "ಮನೆ ಬಾ, 5 ಆನಂದ ")
+
+        // A word started with shift stays English.
+        app.keys["Shift"].tap()
+        for letter in ["r", "a", "v", "i"] { app.keys[letter].tap() }
+        app.keys["Space"].tap()
+        XCTAssertEqual(typed, "ಮನೆ ಬಾ, 5 ಆನಂದ Ravi ")
+
+        // Switched to English, tapped letters stay as they are.
+        app.keys["Switch to English"].tap()
+        for letter in ["m", "a", "n", "e"] { app.keys[letter].tap() }
+        app.keys["Space"].tap()
+        keep("4-english")
+        XCTAssertEqual(typed, "ಮನೆ ಬಾ, 5 ಆನಂದ Ravi mane ")
+        app.keys["Switch to Kannada"].tap()
     }
 }

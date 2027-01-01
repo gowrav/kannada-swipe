@@ -12,6 +12,10 @@ enum KeyKind: Equatable {
     case enter
     /// Switches between letters and numbers.
     case page
+    /// Capital letters: once, or locked by a double tap.
+    case shift
+    /// Switches between Kannada and English.
+    case language
     /// The system's next-keyboard key.
     case globe
 }
@@ -31,10 +35,19 @@ final class KeyboardView: UIView {
     let globeButton = UIButton(type: .system)
     var showsGlobe = true { didSet { if showsGlobe != oldValue { setNeedsLayout() } } }
 
+    enum Shift { case off, once, locked }
+    /// Capitals for the next letter or swiped English word, or for all of them when locked.
+    var shift = Shift.off { didSet { if shift != oldValue { relabel() } } }
+    /// True when the keyboard is switched to English.
+    var english = false { didSet { if english != oldValue { relabel() } } }
+    private var lastShiftTap: CFTimeInterval = 0
+
     private struct Key {
         let kind: KeyKind
         let frame: CGRect
         let cap: UIView
+        let label: UILabel?
+        let image: UIImageView?
     }
 
     private var keys: [Key] = []
@@ -101,25 +114,46 @@ final class KeyboardView: UIView {
         if showingSymbols {
             row(0, from: 0, width: u, "1234567890".map { .symbol(String($0)) })
             row(1, from: 0, width: u, ["-", "/", ":", ";", "(", ")", "₹", "&", "@", "\""].map { .symbol($0) })
-            row(2, from: 1.5 * u, width: 1.4 * u, [.punctuation("."), .punctuation(","), .punctuation("?"), .punctuation("!"), .symbol("'")])
+            row(2, from: 0, width: 1.7 * u, [.punctuation("."), .punctuation(","), .punctuation("?"), .punctuation("!"), .symbol("'")])
         } else {
             for (i, letters) in KeyGrid.rows.enumerated() {
                 row(i, from: CGFloat(KeyGrid.rowInsets[i]) * u, width: u, letters.map { .letter($0) })
             }
+            addKey(.shift, CGRect(x: 0, y: 2 * h, width: 1.5 * u, height: h))
         }
-        addKey(.page, CGRect(x: 0, y: 2 * h, width: 1.5 * u, height: h))
         addKey(.delete, CGRect(x: 8.5 * u, y: 2 * h, width: 1.5 * u, height: h))
 
+        // Bottom row, left to right. Space takes what the others leave.
         var x: CGFloat = 0
-        if showsGlobe {
-            addKey(.globe, CGRect(x: 0, y: 3 * h, width: 1.25 * u, height: h))
-            x = 1.25 * u
+        func next(_ kind: KeyKind, _ width: CGFloat) {
+            addKey(kind, CGRect(x: x, y: 3 * h, width: width * u, height: h))
+            x += width * u
         }
-        addKey(.punctuation(","), CGRect(x: x, y: 3 * h, width: 1.25 * u, height: h))
-        x += 1.25 * u
-        addKey(.space, CGRect(x: x, y: 3 * h, width: 6.5 * u - x, height: h))
-        addKey(.punctuation("."), CGRect(x: 6.5 * u, y: 3 * h, width: 1.25 * u, height: h))
-        addKey(.enter, CGRect(x: 7.75 * u, y: 3 * h, width: 2.25 * u, height: h))
+        next(.page, 1.2)
+        next(.language, 1.1)
+        if showsGlobe { next(.globe, 1.0) }
+        next(.punctuation(","), 0.9)
+        next(.space, 10 - x / u - 0.9 - 1.7)
+        next(.punctuation("."), 0.9)
+        next(.enter, 1.7)
+        relabel()
+    }
+
+    /// Sets the text and pictures that depend on shift and on the language.
+    private func relabel() {
+        for key in keys {
+            switch key.kind {
+            case .letter(let c): key.label?.text = shift == .off ? String(c) : String(c).uppercased()
+            case .space: key.label?.text = english ? "English" : "ಕನ್ನಡ"
+            case .language: key.label?.text = english ? "ಕ" : "En"
+            case .shift:
+                let name = shift == .off ? "shift" : shift == .once ? "shift.fill" : "capslock.fill"
+                key.image?.image = UIImage(systemName: name)
+                key.cap.backgroundColor = shift == .off ? Self.specialColor : Self.keyColor
+            default: break
+            }
+            key.cap.accessibilityLabel = spokenName(key.kind)
+        }
     }
 
     private func addKey(_ kind: KeyKind, _ frame: CGRect) {
@@ -133,39 +167,43 @@ final class KeyboardView: UIView {
         cap.backgroundColor = restingColor(kind)
         addSubview(cap)
 
+        var label: UILabel?, image: UIImageView?
         if kind == .globe {
             globeButton.frame = cap.frame
             addSubview(globeButton)
         } else if let symbol = symbolName(kind) {
-            let image = UIImageView(image: UIImage(systemName: symbol))
-            image.tintColor = .label
-            image.contentMode = .center
-            image.frame = cap.bounds
-            cap.addSubview(image)
+            let picture = UIImageView(image: UIImage(systemName: symbol))
+            picture.tintColor = .label
+            picture.contentMode = .center
+            picture.frame = cap.bounds
+            cap.addSubview(picture)
+            image = picture
         } else {
-            let label = UILabel(frame: cap.bounds)
-            label.textAlignment = .center
-            label.textColor = .label
-            label.adjustsFontSizeToFitWidth = true
+            let text = UILabel(frame: cap.bounds)
+            text.textAlignment = .center
+            text.textColor = .label
+            text.adjustsFontSizeToFitWidth = true
             switch kind {
-            case .letter(let c): label.text = String(c); label.font = .systemFont(ofSize: 23)
-            case .symbol(let s), .punctuation(let s): label.text = s; label.font = .systemFont(ofSize: 21)
-            case .space: label.text = "ಕನ್ನಡ"; label.font = .systemFont(ofSize: 16)
-            case .page: label.text = showingSymbols ? "abc" : "123"; label.font = .systemFont(ofSize: 16)
+            case .letter(let c): text.text = String(c); text.font = .systemFont(ofSize: 23)
+            case .symbol(let s), .punctuation(let s): text.text = s; text.font = .systemFont(ofSize: 21)
+            case .space, .language: text.font = .systemFont(ofSize: 16)
+            case .page: text.text = showingSymbols ? "abc" : "123"; text.font = .systemFont(ofSize: 16)
             default: break
             }
-            cap.addSubview(label)
+            cap.addSubview(text)
+            label = text
         }
         cap.isAccessibilityElement = true
         cap.accessibilityTraits = .keyboardKey
         cap.accessibilityLabel = spokenName(kind)
-        keys.append(Key(kind: kind, frame: frame, cap: cap))
+        keys.append(Key(kind: kind, frame: frame, cap: cap, label: label, image: image))
     }
 
     private func symbolName(_ kind: KeyKind) -> String? {
         switch kind {
         case .delete: return "delete.left"
         case .enter: return "return"
+        case .shift: return "shift"
         default: return nil
         }
     }
@@ -179,14 +217,22 @@ final class KeyboardView: UIView {
         case .enter: return "Return"
         case .page: return showingSymbols ? "Letters" : "Numbers"
         case .globe: return "Next keyboard"
+        case .shift: return shift == .locked ? "Caps lock" : "Shift"
+        case .language: return english ? "Switch to Kannada" : "Switch to English"
         }
     }
 
     private func restingColor(_ kind: KeyKind) -> UIColor {
         switch kind {
         case .letter, .symbol, .punctuation, .space: return Self.keyColor
+        case .shift: return shift == .off ? Self.specialColor : Self.keyColor
         default: return Self.specialColor
         }
+    }
+
+    /// The letter a key types now: a capital while shift is on.
+    private func typed(_ c: Character) -> Character {
+        shift == .off ? c : Character(String(c).uppercased())
     }
 
     // MARK: Touches
@@ -200,7 +246,7 @@ final class KeyboardView: UIView {
     /// What the enlarged key above the finger shows. Only for keys that type a character.
     private func previewText(_ kind: KeyKind) -> String? {
         switch kind {
-        case .letter(let c): return String(c)
+        case .letter(let c): return String(typed(c))
         case .symbol(let s), .punctuation(let s): return s
         default: return nil
         }
@@ -312,6 +358,18 @@ final class KeyboardView: UIView {
         case .page:
             showingSymbols.toggle()
             setNeedsLayout()
+        case .shift:
+            let now = CACurrentMediaTime()
+            if shift == .once, now - lastShiftTap < 0.35 {
+                shift = .locked
+            } else {
+                shift = shift == .off ? .once : .off
+            }
+            lastShiftTap = now
+        case .letter(let c):
+            let letter = typed(c)
+            if shift == .once { shift = .off }
+            delegate?.keyboardView(self, didPress: .letter(letter))
         default:
             delegate?.keyboardView(self, didPress: key.kind)
         }

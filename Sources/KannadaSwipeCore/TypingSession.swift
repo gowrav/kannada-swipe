@@ -6,6 +6,12 @@ public protocol TextDocument: AnyObject {
     var textBeforeCursor: String { get }
     func insert(_ text: String)
     func deleteBackward()
+    /// The text the user has selected, if any. Inserting replaces it.
+    var selectedText: String? { get }
+}
+
+public extension TextDocument {
+    var selectedText: String? { nil }
 }
 
 /// What each key press and swipe does to the text. Holds no UI, so it can be tested on a Mac.
@@ -28,6 +34,18 @@ public final class TypingSession {
     public private(set) var swiped: String?
     /// True when the space before the cursor was added by us, not typed.
     private var autoSpaced = false
+    /// The word the user has selected in the text, while `candidates` are replacements for it.
+    public private(set) var selected: String?
+    /// What recent swipes offered, by the word that went in, so the same choices can come back
+    /// when that word is selected later.
+    private var offered: [String: [String]] = [:]
+    private var offeredOrder: [String] = []
+
+    /// True when the user has switched to English: tapped letters stay as they are, and
+    /// swipes favour English words.
+    public var typesEnglish = false {
+        didSet { if typesEnglish != oldValue { commitComposing(); swiped = nil; candidates = [] } }
+    }
 
     /// Called when a new word or spelling is learned, so the caller can save it.
     public var onLearn: ((_ word: String, _ spelling: String) -> Void)?
@@ -43,12 +61,13 @@ public final class TypingSession {
 
     /// What to show in the suggestion strip: choices for the current word, or likely next words.
     public var suggestions: [String] {
-        candidates.isEmpty ? Array(engine.nextWords(after: previousWord).prefix(3)) : candidates
+        if !candidates.isEmpty { return candidates }
+        return typesEnglish ? [] : Array(engine.nextWords(after: previousWord).prefix(3))
     }
 
     /// The suggestion that is already in the text, or will go in on space.
     public var highlighted: String? {
-        candidates.isEmpty ? nil : (swiped ?? candidates.first)
+        candidates.isEmpty || selected != nil ? nil : (swiped ?? candidates.first)
     }
 
     private var previousWord: String {
@@ -64,6 +83,16 @@ public final class TypingSession {
             candidates = []
         }
         autoSpaced = false
+        selected = nil
+        // English mode, a capital, or the rest of an English word: the letter goes in as it is.
+        let continuesEnglish = composing.isEmpty && (document.textBeforeCursor.unicodeScalars.last.map {
+            $0.isASCII && $0.properties.isAlphabetic } ?? false)
+        if typesEnglish || letter.isUppercase || continuesEnglish {
+            composing = ""
+            candidates = []
+            document.insert(String(letter))
+            return
+        }
         composing.append(letter)
         document.insert(String(letter))
         candidates = engine.typed(composing)
@@ -118,6 +147,7 @@ public final class TypingSession {
             return
         }
         swiped = nil
+        selected = nil
         candidates = []
         if !autoSpaced { document.insert(" ") }
         autoSpaced = false
@@ -155,6 +185,15 @@ public final class TypingSession {
     /// The user tapped a suggestion.
     public func pick(_ word: String) {
         sync()
+        if let old = selected {
+            // Inserting replaces the selected word. The space after it is already there.
+            document.insert(word)
+            onWordUsed?(old, -1)
+            onWordUsed?(word, 1)
+            selected = nil
+            candidates = []
+            return
+        }
         if !composing.isEmpty {
             if engine.learn(word: word, spelling: composing) { onLearn?(word, composing) }
             removeSuffix(composing)
@@ -175,10 +214,16 @@ public final class TypingSession {
 
     /// - Parameter path: the finger's positions, in key widths. See `SwipePoint`.
     /// - Returns: false if no word matched. Nothing is inserted then.
+    ///   - capital: start the word with a capital letter, if it is an English one.
     @discardableResult
-    public func swipe(path: [SwipePoint]) -> Bool {
+    public func swipe(path: [SwipePoint], capital: Bool = false) -> Bool {
         commitComposing()
-        let result = engine.match(path: path, previous: previousWord)
+        var result = engine.match(path: path, previous: previousWord, favourEnglish: typesEnglish)
+        if capital {
+            result = result.map { $0.first?.isASCII == true ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
+        }
+        remember(result)
+        selected = nil
         guard let best = result.first else {
             candidates = []
             swiped = nil
@@ -196,14 +241,39 @@ public final class TypingSession {
     /// Call when the text or cursor changed for a reason other than this session.
     public func documentChanged() {
         sync()
+        offerReplacements()
     }
 
     // MARK: Helpers
+
+    private func remember(_ choices: [String]) {
+        for word in choices where offered.updateValue(choices, forKey: word) == nil { offeredOrder.append(word) }
+        while offeredOrder.count > 200 { offered[offeredOrder.removeFirst()] = nil }
+    }
+
+    /// When one word is selected, offers what its swipe offered, or else the words a swipe
+    /// of it could also have meant.
+    private func offerReplacements() {
+        let text = document.selectedText?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard !text.isEmpty, !text.contains(where: \.isWhitespace), text.count <= 30 else {
+            if selected != nil { selected = nil; candidates = [] }
+            return
+        }
+        guard text != selected else { return }
+        let before = document.textBeforeCursor.split(whereSeparator: \.isWhitespace).last.map(String.init)
+        var choices = (offered[text] ?? []).filter { $0 != text }
+        for word in engine.alternatives(to: text, previous: before) where !choices.contains(word) { choices.append(word) }
+        composing = ""
+        swiped = nil
+        selected = choices.isEmpty ? nil : text
+        candidates = Array(choices.prefix(4))
+    }
 
     private func reset() {
         composing = ""
         candidates = []
         swiped = nil
+        selected = nil
         autoSpaced = false
     }
 
@@ -224,6 +294,10 @@ public final class TypingSession {
             candidates = []
         }
         if autoSpaced, !before.hasSuffix(" ") { autoSpaced = false }
+        if selected != nil, document.selectedText?.trimmingCharacters(in: .whitespaces) != selected {
+            selected = nil
+            candidates = []
+        }
     }
 
     private static let openers: Set<Character> = ["(", "[", "{", "\"", "'", "“", "‘", "/", "@", "#", "-"]

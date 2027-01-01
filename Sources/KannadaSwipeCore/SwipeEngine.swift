@@ -126,17 +126,21 @@ public final class SwipeEngine {
             }
         }
         for phrase in WordList.phrases {
-            let words = phrase.split(separator: " ").map(String.init)
-            for (i, word) in words.enumerated() {
-                add(word, bonus: 0)
-                if i > 0, !(following[words[i - 1]]?.contains(word) ?? false) {
-                    following[words[i - 1], default: []].append(word)
-                }
-            }
+            for word in phrase.split(separator: " ") { add(String(word), bonus: 0) }
         }
+        linkPhrases()
         if vocabulary == .full { addCountedWords(from: model) }
         if vocabulary == .full, english { addEnglishWords() }
         for item in learned { add(item.word, bonus: 1, extraSpelling: item.spelling) }
+    }
+
+    private func linkPhrases() {
+        for phrase in WordList.phrases {
+            let words = phrase.split(separator: " ").map(String.init)
+            for (i, word) in words.enumerated() where i > 0 && !(following[words[i - 1]]?.contains(word) ?? false) {
+                following[words[i - 1], default: []].append(word)
+            }
+        }
     }
 
     public var wordCount: Int { words.count }
@@ -172,6 +176,125 @@ public final class SwipeEngine {
         let before = templates.count
         add(word, bonus: 1, extraSpelling: spelling)
         return templates.count > before
+    }
+
+    /// Other words the same finger movement could have meant: what a clean swipe of `word`
+    /// would bring up, without the word itself. For offering replacements of a word in the text.
+    public func alternatives(to word: String, previous: String? = nil) -> [String] {
+        var spelling = byWord[word].flatMap { templateNumbers(of: $0).first }.map(self.spelling)
+        if spelling == nil {
+            let plain = word.lowercased().filter { $0 != "'" }
+            let isLatin = !plain.isEmpty && plain.utf8.allSatisfy { $0 >= 97 && $0 <= 122 }
+            spelling = isLatin ? plain : Transliteration.spellings(of: word).first
+        }
+        guard let spelling, spelling.utf8.count > 1 else { return [] }
+        let latin = word.unicodeScalars.first?.isASCII ?? false
+        return match(path: KeyGrid.route(spelling), previous: previous, favourEnglish: latin).filter { $0 != word }
+    }
+
+    // MARK: Saved copy
+
+    private static let savedFormat: UInt32 = 1
+
+    /// The full engine, read from the copy saved at `file` if there is one made with the same
+    /// `stamp`, which takes a fraction of the time. Otherwise built as usual and saved there.
+    /// - Parameter stamp: anything that changes when the app is updated.
+    public static func full(savedAt file: URL, stamp: String, learned: [(word: String, spelling: String)] = []) -> SwipeEngine {
+        let engine: SwipeEngine
+        if let saved = SwipeEngine(saved: file, stamp: stamp) {
+            engine = saved
+        } else {
+            engine = SwipeEngine(vocabulary: .full)
+            try? engine.save(to: file, stamp: stamp)
+        }
+        for item in learned { engine.add(item.word, bonus: 1, extraSpelling: item.spelling) }
+        return engine
+    }
+
+    func save(to file: URL, stamp: String) throws {
+        guard extraTemplates.isEmpty else { return }
+        let draft = file.appendingPathExtension("new")
+        FileManager.default.createFile(atPath: draft.path, contents: nil)
+        let out = try FileHandle(forWritingTo: draft)
+        func put<T>(_ list: [T]) throws {
+            try out.write(contentsOf: withUnsafeBytes(of: UInt64(list.count)) { Data($0) })
+            try out.write(contentsOf: list.withUnsafeBytes { Data($0) })
+        }
+        try put([Self.savedFormat])
+        try put(Array(stamp.utf8))
+        try put(Array(words.joined(separator: "\n").utf8))
+        try put(bonus)
+        try put(firstTemplate)
+        try put(templateCount)
+        try put(letters)
+        try put(templates)
+        try put(buckets.map { Int32($0.count) })
+        try put(buckets.flatMap { $0 })
+        try put(uses)
+        try put(pairKeys)
+        try put(pairUses)
+        try put([topUses, totalUses])
+        try put([english.lowerBound, english.upperBound])
+        try out.close()
+        _ = try? FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: draft, to: file)
+    }
+
+    init?(saved file: URL, stamp: String) {
+        guard let data = try? Data(contentsOf: file, options: .alwaysMapped) else { return nil }
+        var at = 0
+        func take<T>(_: T.Type) -> [T]? {
+            guard at + 8 <= data.count else { return nil }
+            var count: UInt64 = 0
+            withUnsafeMutableBytes(of: &count) { _ = data.copyBytes(to: $0, from: at..<at + 8) }
+            at += 8
+            let size = MemoryLayout<T>.stride
+            guard count <= UInt64((data.count - at) / size) else { return nil }
+            let bytes = Int(count) * size
+            let list = [T](unsafeUninitializedCapacity: Int(count)) { buffer, filled in
+                _ = data.copyBytes(to: UnsafeMutableRawBufferPointer(buffer), from: at..<at + bytes)
+                filled = Int(count)
+            }
+            at += bytes
+            return list
+        }
+        guard take(UInt32.self) == [Self.savedFormat], take(UInt8.self) == Array(stamp.utf8),
+              let text = take(UInt8.self), let bonus = take(Double.self),
+              let firstTemplate = take(Int32.self), let templateCount = take(Int32.self),
+              let letters = take(UInt8.self), let templates = take(Template.self),
+              let sizes = take(Int32.self), let grouped = take(Int32.self),
+              let uses = take(Float.self), let pairKeys = take(UInt64.self), let pairUses = take(Float.self),
+              let totals = take(Double.self), let range = take(Int32.self), at == data.count
+        else { return nil }
+        let words = text.split(separator: 10, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+        guard words.count == bonus.count, words.count == firstTemplate.count, words.count == templateCount.count,
+              words.count == uses.count, pairKeys.count == pairUses.count, sizes.count == buckets.count,
+              sizes.reduce(0, { $0 + Int($1) }) == grouped.count, totals.count == 2, range.count == 2,
+              range[0] <= range[1], Int(range[1]) <= words.count,
+              templates.allSatisfy({ $0.word >= 0 && Int($0.word) < words.count && $0.offset >= 0 && $0.count >= 0
+                  && Int($0.offset) + Int($0.count) <= letters.count }),
+              grouped.allSatisfy({ $0 >= 0 && Int($0) < templates.count })
+        else { return nil }
+        self.words = words
+        self.bonus = bonus
+        self.firstTemplate = firstTemplate
+        self.templateCount = templateCount
+        self.letters = letters
+        self.templates = templates
+        self.uses = uses
+        self.pairKeys = pairKeys
+        self.pairUses = pairUses
+        topUses = totals[0]
+        totalUses = totals[1]
+        english = range[0]..<range[1]
+        var start = 0
+        for (i, size) in sizes.enumerated() {
+            buckets[i] = Array(grouped[start..<start + Int(size)])
+            start += Int(size)
+        }
+        byWord.reserveCapacity(words.count)
+        for (i, word) in words.enumerated() { byWord[word] = Int32(i) }
+        linkPhrases()
     }
 
     // MARK: Building
@@ -353,13 +476,15 @@ public final class SwipeEngine {
     /// - Parameters:
     ///   - path: the finger's positions, in key widths.
     ///   - previous: the word before the cursor, used to favour common phrases.
-    public func match(path: [SwipePoint], previous: String? = nil) -> [String] {
+    ///   - favourEnglish: true when the user has switched to English. Kannada words then lose
+    ///     the score that English words lose otherwise.
+    public func match(path: [SwipePoint], previous: String? = nil, favourEnglish: Bool = false) -> [String] {
         guard let a = path.first, let z = path.last else { return [] }
         let p = Self.resample(path)
         let length = Self.length(path)
         let expected = Set((previous.flatMap { following[$0] } ?? []).compactMap { byWord[$0] })
         let afterEnglish = previous?.unicodeScalars.contains { $0.isASCII && $0.properties.isAlphabetic } ?? false
-        let penalty = afterEnglish ? englishPenaltyAfterEnglish : englishPenalty
+        let penalty = favourEnglish || !afterEnglish ? englishPenalty : englishPenaltyAfterEnglish
         // Words that often follow the previous one score as if they were that much more common.
         var inContext: [Int32: Double] = [:]
         if let before = previous.flatMap({ byWord[$0] }) {
@@ -371,6 +496,10 @@ public final class SwipeEngine {
         // For each word: its best score, and the earliest spelling that was in range.
         var best: [Int32: (score: Double, seen: Int32)] = [:]
         var route: [SwipePoint] = []
+        // The four best words so far. A spelling that cannot reach `floor` can end up neither
+        // among the four nor in the English place, so it is dropped early. This is most of them.
+        var leaders: [(word: Int32, score: Double)] = []
+        var floor = -Double.infinity
 
         for first in 0..<26 {
             let da = Self.distance(a, KeyGrid.centers[first])
@@ -383,16 +512,36 @@ public final class SwipeEngine {
                     let template = templates[Int(t)]
                     let dl = abs(length - template.length)
                     if dl > 1.6 + 0.4 * template.length { continue }
+                    // The score if the shape fitted perfectly.
+                    let most = -ends - dl * Self.lengthWeight
+                        + (inContext[template.word] ?? bonus[Int(template.word)]) + (expected.contains(template.word) ? 1.5 : 0)
+                        - (english.contains(template.word) != favourEnglish ? penalty : 0)
+                    if most < floor { continue }
+                    let farthest = floor == -.infinity ? Double.infinity
+                        : ((most - floor) * Self.shapeScale).squareRoot() * 1.0001 + 1e-9
                     route.removeAll(keepingCapacity: true)
                     KeyGrid.appendRoute(spellingBytes(t), to: &route)
-                    let d = Self.meanDistance(p, toResampled: route, length: template.length)
-                    let score = -(d * d) / Self.shapeScale - ends - dl * Self.lengthWeight
-                        + (inContext[template.word] ?? bonus[Int(template.word)]) + (expected.contains(template.word) ? 1.5 : 0)
-                        - (english.contains(template.word) ? penalty : 0)
+                    guard let d = Self.meanDistance(p, toResampled: route, length: template.length, atMost: farthest) else { continue }
+                    let score = most - (d * d) / Self.shapeScale
                     if let old = best[template.word] {
                         best[template.word] = (max(old.score, score), min(old.seen, t))
                     } else {
                         best[template.word] = (score, t)
+                    }
+                    if let i = leaders.firstIndex(where: { $0.word == template.word }) {
+                        if score <= leaders[i].score { continue }
+                        leaders[i].score = score
+                    } else if leaders.count < 4 {
+                        leaders.append((template.word, score))
+                    } else {
+                        let last = leaders.indices.min { leaders[$0].score < leaders[$1].score }!
+                        if score <= leaders[last].score { continue }
+                        leaders[last] = (template.word, score)
+                    }
+                    if leaders.count == 4 {
+                        var low = leaders[0].score, high = leaders[0].score
+                        for leader in leaders.dropFirst() { low = min(low, leader.score); high = max(high, leader.score) }
+                        floor = min(low, high - englishSlotMargin)
                     }
                 }
             }
@@ -436,7 +585,10 @@ public final class SwipeEngine {
         }
         var seen = Set<String>()
         let all = ranked(exact) + [Transliteration.toKannada(latin)] + ranked(starting)
-        return Array(all.filter { seen.insert($0).inserted }.prefix(3)) + [latin]
+        let kannada = Array(all.filter { seen.insert($0).inserted }.prefix(3))
+        // Letters that spell an English word and no Kannada word we know stay English.
+        if exact.isEmpty, byWord[latin].map(english.contains) ?? false { return [latin] + kannada }
+        return kannada + [latin]
     }
 
     // MARK: Geometry
@@ -455,29 +607,33 @@ public final class SwipeEngine {
     static func resample(_ path: [SwipePoint]) -> [SwipePoint] {
         var out: [SwipePoint] = []
         out.reserveCapacity(sampleCount)
-        walk(path, length: length(path)) { out.append($0) }
+        walk(path, length: length(path)) { out.append($0); return true }
         return out
     }
 
-    /// The average gap between `samples` and the same number of evenly spaced points on `path`.
-    private static func meanDistance(_ samples: [SwipePoint], toResampled path: [SwipePoint], length: Double) -> Double {
+    /// The average gap between `samples` and the same number of evenly spaced points on `path`,
+    /// or nil as soon as it is sure to be more than `atMost`.
+    private static func meanDistance(_ samples: [SwipePoint], toResampled path: [SwipePoint], length: Double,
+                                     atMost: Double) -> Double? {
         var total = 0.0
         var i = 0
+        let limit = atMost * Double(sampleCount)
         walk(path, length: length) {
             total += distance(samples[i], $0)
             i += 1
+            return total <= limit
         }
-        return total / Double(sampleCount)
+        return total <= limit ? total / Double(sampleCount) : nil
     }
 
-    /// Calls `visit` with `sampleCount` evenly spaced points along `path`.
-    private static func walk(_ path: [SwipePoint], length total: Double, _ visit: (SwipePoint) -> Void) {
+    /// Calls `visit` with `sampleCount` evenly spaced points along `path`, until it returns false.
+    private static func walk(_ path: [SwipePoint], length total: Double, _ visit: (SwipePoint) -> Bool) {
         let n = sampleCount
         guard total > 0 else {
-            for _ in 0..<n { visit(path[0]) }
+            for _ in 0..<n where !visit(path[0]) { return }
             return
         }
-        visit(path[0])
+        guard visit(path[0]) else { return }
         var made = 1
         let step = total / Double(n - 1)
         var carried = 0.0
@@ -488,7 +644,7 @@ public final class SwipeEngine {
             while segment != 0, carried + segment >= step, made < n {
                 let t = (step - carried) / segment
                 a = SwipePoint(x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y))
-                visit(a)
+                guard visit(a) else { return }
                 made += 1
                 segment = distance(a, b)
                 carried = 0
@@ -496,7 +652,7 @@ public final class SwipeEngine {
             carried += segment
         }
         while made < n {
-            visit(path[path.count - 1])
+            guard visit(path[path.count - 1]) else { return }
             made += 1
         }
     }

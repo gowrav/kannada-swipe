@@ -12,7 +12,7 @@ final class TypingSessionTests: XCTestCase {
         private var reported = ""
 
         var textBeforeCursor: String { reportsLate ? reported : text }
-        func insert(_ s: String) { text += s }
+        func insert(_ s: String) { text += s; selectedText = nil }
         func deleteBackward() {
             guard !text.isEmpty else { return }
             switch deleteBy {
@@ -21,6 +21,18 @@ final class TypingSessionTests: XCTestCase {
             }
         }
         func flush() { reported = text }
+
+        /// Selects the last `word` in the text, as a double tap on it would. Text after the
+        /// selection is kept aside, as a real field keeps it after the cursor.
+        var selectedText: String?
+        private(set) var after = ""
+        func select(_ word: String) {
+            let range = text.range(of: word, options: .backwards)!
+            after = String(text[range.upperBound...])
+            text = String(text[..<range.lowerBound])
+            selectedText = word
+        }
+        var whole: String { text + (selectedText ?? "") + after }
     }
 
     var doc: FakeDocument!
@@ -252,5 +264,85 @@ final class TypingSessionTests: XCTestCase {
     func testNoMatchInsertsNothing() {
         XCTAssertFalse(session.swipe(path: [SwipePoint(x: 40, y: 40), SwipePoint(x: 60, y: 60)]))
         XCTAssertEqual(doc.text, "")
+    }
+
+    func testCapitalOrEnglishModeKeepsTappedLettersEnglish() {
+        tap("Ravi")
+        session.space()
+        tap("mane")
+        session.space()
+        XCTAssertEqual(doc.text, "Ravi ಮನೆ ")
+        session.typesEnglish = true
+        tap("mane")
+        session.space()
+        XCTAssertEqual(doc.text, "Ravi ಮನೆ mane ")
+        XCTAssertTrue(session.suggestions.isEmpty)
+    }
+
+    func testSwitchingToEnglishFavoursEnglishSwipes() {
+        let full = SwipeEngine()
+        session.engine = full
+        swipe("are")
+        XCTAssertNotEqual(doc.text, "are ", "Kannada wins a swipe that fits both")
+        session.deleteWord()
+        session.typesEnglish = true
+        session.swipe(path: KeyGrid.route("are"), capital: true)
+        XCTAssertEqual(doc.text, "Are ")
+        swipe("you")
+        XCTAssertEqual(doc.text, "Are you ")
+    }
+
+    func testTappedEnglishWordStaysEnglish() {
+        session.engine = SwipeEngine()
+        tap("hello")
+        XCTAssertEqual(session.suggestions.first, "hello")
+        session.space()
+        tap("mane")
+        session.space()
+        XCTAssertEqual(doc.text, "hello ಮನೆ ")
+    }
+
+    func testSelectingAWordOffersWhatItsSwipeOffered() {
+        swipe("mane")
+        let offered = session.candidates
+        XCTAssertGreaterThan(offered.count, 1)
+        swipe("namaskara")
+        doc.select("ಮನೆ")
+        session.documentChanged()
+        XCTAssertEqual(session.selected, "ಮನೆ")
+        XCTAssertEqual(Array(session.suggestions.prefix(offered.count - 1)), Array(offered.dropFirst()))
+        XCTAssertNil(session.highlighted)
+        session.pick(offered[1])
+        XCTAssertEqual(doc.whole, offered[1] + " ನಮಸ್ಕಾರ ")
+        XCTAssertNil(session.selected)
+    }
+
+    func testSelectingAWordThatWasNotSwipedStillOffersLookalikes() {
+        doc.text = "ಮನೆ ನಮಸ್ಕಾರ "
+        doc.select("ಮನೆ")
+        session.documentChanged()
+        XCTAssertFalse(session.suggestions.isEmpty)
+        XCTAssertFalse(session.suggestions.contains("ಮನೆ"))
+        doc.selectedText = nil
+        session.documentChanged()
+        XCTAssertNil(session.selected)
+    }
+
+    func testSavedEngineGuessesTheSame() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("kn-engine-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let built = SwipeEngine.full(savedAt: file, stamp: "a")
+        let started = Date()
+        let saved = try XCTUnwrap(SwipeEngine(saved: file, stamp: "a"))
+        print("saved engine read in \(Date().timeIntervalSince(started)) s")
+        XCTAssertNil(SwipeEngine(saved: file, stamp: "b"), "a copy from another version is not used")
+        XCTAssertEqual(saved.wordCount, built.wordCount)
+        XCTAssertEqual(saved.pairCount, built.pairCount)
+        for spelling in ["namaskara", "hegiddira", "madtini", "meeting", "are", "bandiddu"] {
+            let path = KeyGrid.route(spelling)
+            XCTAssertEqual(saved.match(path: path, previous: "ನಾನು"), built.match(path: path, previous: "ನಾನು"))
+            XCTAssertEqual(saved.typed(spelling), built.typed(spelling))
+        }
+        XCTAssertEqual(saved.nextWords(after: "ನಾನು"), built.nextWords(after: "ನಾನು"))
     }
 }

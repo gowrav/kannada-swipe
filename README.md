@@ -35,12 +35,20 @@ without switching keyboards.
 - English words compete with the Kannada ones, but lose a little score, so an English word
   only goes in when the swipe fits it clearly better, or when the word before it is English.
   Otherwise the best English word, if it is close, takes the last place in the suggestions.
-  Tapped letters still become Kannada; the letters as typed are always the last suggestion.
 - The best guess goes in at once. Tap another suggestion to swap it. Delete right after a
   swipe removes the whole word. Holding delete repeats, faster and faster, and after about a
   second removes whole words.
 - For a word it does not know, tap the letters and press space. The word is remembered on
   the phone and can be swiped from then on.
+- One keyboard for both languages. The `En` key beside `123` switches to English: tapped
+  letters then stay as they are, swipes favour English words, and shift comes on by itself at
+  the start of a sentence. Without switching, a word started with shift stays English, and so
+  do tapped letters that spell an English word and no Kannada word the keyboard knows.
+- Select a word in the text and the suggestions show replacements: what its swipe offered, or
+  else the words a swipe along the same letters could also have meant.
+- The prepared word list is saved on the phone at the first start after each install, so later
+  starts read it back in a few hundredths of a second instead of building it for a second or two.
+  While a swipe is matched, spellings that cannot reach the best four are dropped early.
 
 ## Privacy
 
