@@ -78,6 +78,54 @@ final class TypingSessionTests: XCTestCase {
         }
     }
 
+    func testDeleteWordRemovesOneWordAtATime() {
+        for mode in [FakeDocument.DeleteBy.character, .scalar] {
+            setUp()
+            doc.deleteBy = mode
+            doc.text = "ಹೊಸ ವರ್ಷದ,  "
+            session.deleteWord()
+            XCTAssertEqual(doc.text, "ಹೊಸ ")
+            session.deleteWord()
+            XCTAssertEqual(doc.text, "")
+            session.deleteWord()
+            XCTAssertEqual(doc.text, "")
+        }
+        doc.text = "ಮನೆ\n"
+        session.deleteWord()
+        XCTAssertEqual(doc.text, "ಮನೆ")
+    }
+
+    func testDeleteWordAfterSwipeAndWhileTapping() {
+        doc.text = "ಅಣ್ಣ "
+        swipe("namaskara")
+        session.deleteWord()
+        XCTAssertEqual(doc.text, "ಅಣ್ಣ ")
+        XCTAssertNil(session.swiped)
+        tap("man")
+        session.deleteWord()
+        XCTAssertEqual(doc.text, "ಅಣ್ಣ ")
+        XCTAssertEqual(session.composing, "")
+    }
+
+    func testHeldDeleteSpeedsUpThenDeletesWords() {
+        var repeat_ = DeleteRepeat()
+        var held = DeleteRepeat.firstDelay
+        var waits: [TimeInterval] = []
+        var units: [DeleteRepeat.Unit] = []
+        while held < 2 {
+            let step = repeat_.next(heldFor: held)
+            waits.append(step.wait)
+            units.append(step.unit)
+            held += step.wait
+        }
+        XCTAssertEqual(units.first, .character)
+        XCTAssertEqual(units.last, .word)
+        let characters = units.filter { $0 == .character }.count
+        XCTAssertGreaterThanOrEqual(characters, 5)
+        XCTAssertEqual(units.firstIndex(of: .word), characters, "characters first, then only words")
+        XCTAssertLessThan(waits[characters - 1], waits[0], "repeats get faster")
+    }
+
     func testDeleteInAnAppThatReportsLate() {
         doc.text = "ಹೊಸ "
         doc.reportsLate = true

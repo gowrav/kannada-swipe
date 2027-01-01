@@ -85,6 +85,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         refresh()
     }
 
+    func keyboardViewDeleteWord(_ view: KeyboardView) {
+        session.deleteWord()
+        refresh()
+    }
+
     func keyboardView(_ view: KeyboardView, didSwipe path: [SwipePoint]) {
         let matched = session.swipe(path: path)
         refresh(message: matched ? Self.idleMessage : Self.noMatchMessage)

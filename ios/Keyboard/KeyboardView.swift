@@ -19,6 +19,8 @@ enum KeyKind: Equatable {
 protocol KeyboardViewDelegate: AnyObject {
     func keyboardView(_ view: KeyboardView, didPress key: KeyKind)
     func keyboardView(_ view: KeyboardView, didSwipe path: [SwipePoint])
+    /// Delete has been held long enough to remove whole words.
+    func keyboardViewDeleteWord(_ view: KeyboardView)
 }
 
 /// Draws the keys and turns touches into key presses and swipe paths.
@@ -48,6 +50,8 @@ final class KeyboardView: UIView {
     /// Length of `path` in key widths, kept as it grows so each move costs the same.
     private var pathLength = 0.0
     private var repeatTimer: Timer?
+    private var deleteRepeat = DeleteRepeat()
+    private var deleteDown: CFTimeInterval = 0
 
     private static let keyColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.30) : .white }
     private static let specialColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(red: 0.67, green: 0.70, blue: 0.75, alpha: 1) }
@@ -239,12 +243,22 @@ final class KeyboardView: UIView {
         }
         if key.kind == .delete {
             delegate?.keyboardView(self, didPress: .delete)
-            repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
-                self?.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-                    guard let self else { return }
-                    self.delegate?.keyboardView(self, didPress: .delete)
-                }
+            deleteRepeat = DeleteRepeat()
+            deleteDown = CACurrentMediaTime()
+            repeatDelete(after: DeleteRepeat.firstDelay)
+        }
+    }
+
+    /// While delete is held: characters at a quickening pace, then whole words.
+    private func repeatDelete(after wait: TimeInterval) {
+        repeatTimer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+            guard let self, self.downKey?.kind == .delete else { return }
+            let step = self.deleteRepeat.next(heldFor: CACurrentMediaTime() - self.deleteDown)
+            switch step.unit {
+            case .character: self.delegate?.keyboardView(self, didPress: .delete)
+            case .word: self.delegate?.keyboardViewDeleteWord(self)
             }
+            self.repeatDelete(after: step.wait)
         }
     }
 

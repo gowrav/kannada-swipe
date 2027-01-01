@@ -12,7 +12,7 @@ public protocol TextDocument: AnyObject {
 ///
 /// Behaviour, carried over from the web prototype:
 /// - A swipe inserts the best guess at once. Tapping another suggestion replaces it.
-/// - Delete right after a swipe removes the whole word.
+/// - Delete right after a swipe removes the whole word. Holding delete removes whole words.
 /// - Tapped letters appear as English, and become Kannada on space or when a suggestion is
 ///   tapped. That word is remembered, so it can be swiped next time.
 public final class TypingSession {
@@ -78,6 +78,30 @@ public final class TypingSession {
         } else {
             document.deleteBackward()
         }
+        autoSpaced = false
+    }
+
+    /// Deletes the word before the cursor, and the spaces after it. Used when delete is held.
+    public func deleteWord() {
+        sync()
+        if !composing.isEmpty {
+            removeSuffix(composing)
+            composing = ""
+        } else if let word = swiped {
+            removeSuffix(word + " ")
+        } else {
+            let before = document.textBeforeCursor
+            if before.last?.isNewline == true {
+                document.deleteBackward()
+            } else {
+                let spaces = before.reversed().prefix { $0.isWhitespace && !$0.isNewline }.count
+                let word = before.dropLast(spaces).reversed().prefix { !$0.isWhitespace }.count
+                let suffix = String(before.suffix(spaces + word))
+                if suffix.isEmpty { document.deleteBackward() } else { removeSuffix(suffix) }
+            }
+        }
+        swiped = nil
+        candidates = []
         autoSpaced = false
     }
 

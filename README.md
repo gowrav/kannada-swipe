@@ -31,7 +31,8 @@ checked by a Kannada reader) plus the most common words counted from a large tex
   also uses where the swipe starts and ends, its length, how common the word is, and the word
   before it.
 - The best guess goes in at once. Tap another suggestion to swap it. Delete right after a
-  swipe removes the whole word.
+  swipe removes the whole word. Holding delete repeats, faster and faster, and after about a
+  second removes whole words.
 - For a word it does not know, tap the letters and press space. The word is remembered on
   the phone and can be swiped from then on.
 
