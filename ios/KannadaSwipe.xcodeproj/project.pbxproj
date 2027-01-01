@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		09ED7A8E88E19DDF2AEBEC2D /* KeyboardUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 414333D6E4585A6F0AF12F09 /* KeyboardUITests.swift */; };
 		103835C1CCAEC401D2126A6F /* SuggestionBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE3ADFBA8D1711DC698BC0B5 /* SuggestionBar.swift */; };
 		3FD21E5C4D30ED301FB2AC6C /* KannadaSwipeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1152E49DA417410111AD3150 /* KannadaSwipeApp.swift */; };
 		4383B80BA516634C5862CB16 /* KannadaSwipeKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BFA9B13D1F91F92917E05536 /* KannadaSwipeKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -16,6 +17,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		845C7164AED391EC97916EB1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 209B34044A8C667F5572226F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2BE4823C5592728FB39292E0;
+			remoteInfo = KannadaSwipe;
+		};
 		8702BD2EF3D7BE4E793AAA92 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 209B34044A8C667F5572226F /* Project object */;
@@ -42,6 +50,8 @@
 /* Begin PBXFileReference section */
 		1152E49DA417410111AD3150 /* KannadaSwipeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KannadaSwipeApp.swift; sourceTree = "<group>"; };
 		30127E890B076222D7AAC21F /* KannadaSwipe.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = KannadaSwipe.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		414333D6E4585A6F0AF12F09 /* KeyboardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardUITests.swift; sourceTree = "<group>"; };
+		68FBB2D3369E5A88576B5247 /* KannadaSwipeUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KannadaSwipeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		908A0B356625DA4D6AB0596F /* kannada-swipe */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "kannada-swipe"; path = ..; sourceTree = SOURCE_ROOT; };
 		AFB0A84C639C2F872FA9D864 /* KeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardView.swift; sourceTree = "<group>"; };
 		BFA9B13D1F91F92917E05536 /* KannadaSwipeKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = KannadaSwipeKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -68,6 +78,7 @@
 				15F4FC8F40D7289699FB1880 /* App */,
 				71752004EEA7D1F776B522CB /* Keyboard */,
 				0F413D579B33372F65C24392 /* Packages */,
+				22AFBB5F54005B5721675688 /* UITests */,
 				A6FA75354B680C4C22F0D8B4 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -88,6 +99,14 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		22AFBB5F54005B5721675688 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				414333D6E4585A6F0AF12F09 /* KeyboardUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
 		71752004EEA7D1F776B522CB /* Keyboard */ = {
 			isa = PBXGroup;
 			children = (
@@ -104,6 +123,7 @@
 			children = (
 				30127E890B076222D7AAC21F /* KannadaSwipe.app */,
 				BFA9B13D1F91F92917E05536 /* KannadaSwipeKeyboard.appex */,
+				68FBB2D3369E5A88576B5247 /* KannadaSwipeUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -111,6 +131,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		08F00F1ED4B17FE7D20ABF77 /* KannadaSwipeUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 30DE04A58E978B6F78DABD97 /* Build configuration list for PBXNativeTarget "KannadaSwipeUITests" */;
+			buildPhases = (
+				B422904319345F3185CC66DA /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				34C77115F8A4D57A39C1B0AC /* PBXTargetDependency */,
+			);
+			name = KannadaSwipeUITests;
+			packageProductDependencies = (
+			);
+			productName = KannadaSwipeUITests;
+			productReference = 68FBB2D3369E5A88576B5247 /* KannadaSwipeUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		2BE4823C5592728FB39292E0 /* KannadaSwipe */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 0391BAA44A0693CDDC40D24F /* Build configuration list for PBXNativeTarget "KannadaSwipe" */;
@@ -158,6 +196,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					08F00F1ED4B17FE7D20ABF77 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 2BE4823C5592728FB39292E0;
+					};
 					2BE4823C5592728FB39292E0 = {
 						ProvisioningStyle = Automatic;
 					};
@@ -185,6 +227,7 @@
 			targets = (
 				2BE4823C5592728FB39292E0 /* KannadaSwipe */,
 				5B7DA4363BF44D4CC9F4C15B /* KannadaSwipeKeyboard */,
+				08F00F1ED4B17FE7D20ABF77 /* KannadaSwipeUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -208,9 +251,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B422904319345F3185CC66DA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				09ED7A8E88E19DDF2AEBEC2D /* KeyboardUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		34C77115F8A4D57A39C1B0AC /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2BE4823C5592728FB39292E0 /* KannadaSwipe */;
+			targetProxy = 845C7164AED391EC97916EB1 /* PBXContainerItemProxy */;
+		};
 		9BC52B877FFCA4424BAF3F0E /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 5B7DA4363BF44D4CC9F4C15B /* KannadaSwipeKeyboard */;
@@ -219,6 +275,40 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		740738084B3602AA013C941B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.kannadaswipe.app.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = KannadaSwipe;
+			};
+			name = Debug;
+		};
+		81DABFB37E4C9F323D89EFEA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.kannadaswipe.app.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = KannadaSwipe;
+			};
+			name = Release;
+		};
 		A16B17AA05941D3BFFA18497 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -426,6 +516,15 @@
 			buildConfigurations = (
 				B3E55D02621CA63AC1588094 /* Debug */,
 				D9E5AA65750FE8710D420DAC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		30DE04A58E978B6F78DABD97 /* Build configuration list for PBXNativeTarget "KannadaSwipeUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				740738084B3602AA013C941B /* Debug */,
+				81DABFB37E4C9F323D89EFEA /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

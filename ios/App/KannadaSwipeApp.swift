@@ -10,6 +10,7 @@ struct KannadaSwipeApp: App {
 /// The app only explains how to turn the keyboard on, and gives a place to try it.
 struct SetupView: View {
     @State private var text = ""
+    @FocusState private var typing: Bool
 
     private let steps = [
         "Open Settings, then General, then Keyboard, then Keyboards.",
@@ -35,6 +36,7 @@ struct SetupView: View {
                     TextField("Slide through s-h-u-b-h-a-s-h-a-y-a-g-a-l-u", text: $text, axis: .vertical)
                         .lineLimit(3...8)
                         .font(.title3)
+                        .focused($typing)
                 }
                 Section("How it works") {
                     Text("Slide a finger through the English letters of a Kannada word, then lift. The best guess goes in at once. Tap another suggestion to swap it.")
@@ -43,6 +45,8 @@ struct SetupView: View {
                 }
             }
             .navigationTitle("Kannada Swipe")
+            // For screenshots and testing: launch with -focusTryIt to open the keyboard at once.
+            .onAppear { typing = ProcessInfo.processInfo.arguments.contains("-focusTryIt") }
         }
     }
 }

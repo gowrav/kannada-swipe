@@ -6,7 +6,10 @@ Swipe across an English (QWERTY) keyboard and get Kannada words. Slide through
 Apple's own swipe typing does not cover Kannada, so this is an iPhone keyboard that does.
 On Android, [Indic Keyboard](https://github.com/smc/Indic-Keyboard) already offers this.
 
-**Status:** early. The iPhone keyboard compiles but has not yet been tried on a real phone.
+<img src="docs/keyboard.png" width="300" alt="The keyboard in the iPhone simulator after swiping a word">
+
+**Status:** early. The iPhone keyboard works in the iPhone simulator but has not yet been tried on
+a real phone.
 The word list has 391 words, drafted by an AI and not yet checked by a Kannada reader.
 
 ## What is here
@@ -65,6 +68,18 @@ With a free Apple ID the install lasts 7 days, then needs Run again.
 The Xcode project is generated from `ios/project.yml` with
 [XcodeGen](https://github.com/yonaskolb/XcodeGen). After editing that file, run
 `cd ios && xcodegen`.
+
+## Test the keyboard in the simulator
+
+A UI test switches to the real keyboard extension, taps and swipes on it, and checks the text.
+
+```sh
+xcrun simctl boot "iPhone 16"
+tools/enable-sim-keyboard.sh booted
+xcrun simctl shutdown booted && xcrun simctl boot "iPhone 16"
+xcodebuild -project ios/KannadaSwipe.xcodeproj -scheme KannadaSwipe \
+  -destination 'platform=iOS Simulator,name=iPhone 16' test
+```
 
 ## Changing the word list
 

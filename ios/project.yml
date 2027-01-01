@@ -54,6 +54,17 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.kannadaswipe.app.keyboard
     dependencies:
       - package: KannadaSwipeCore
+  KannadaSwipeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.kannadaswipe.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KannadaSwipe
+    dependencies:
+      - target: KannadaSwipe
 schemes:
   KannadaSwipe:
     build:
@@ -62,3 +73,7 @@ schemes:
         KannadaSwipeKeyboard: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - KannadaSwipeUITests

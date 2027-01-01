@@ -54,7 +54,20 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "08F00F1ED4B17FE7D20ABF77"
+               BuildableName = "KannadaSwipeUITests.xctest"
+               BlueprintName = "KannadaSwipeUITests"
+               ReferencedContainer = "container:KannadaSwipe.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
+      <CommandLineArguments>
+      </CommandLineArguments>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
