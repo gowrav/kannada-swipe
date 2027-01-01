@@ -115,6 +115,62 @@ final class SyntheticSwipeTests: XCTestCase {
         print("full list: \(engine.wordCount) words, \(engine.spellingCount) spellings")
     }
 
+    /// English words come up in the suggestions, and first when the swipe fits them clearly better.
+    func testCommonEnglishWordsAreFound() {
+        let engine = Self.full
+        print("English words: \(engine.englishWordCount)")
+        for word in ["hello", "thanks", "ok", "meeting", "tomorrow"] {
+            XCTAssertTrue(engine.isEnglish(word), word)
+            XCTAssertTrue(engine.match(path: KeyGrid.route(word)).contains(word), word)
+            var random = Random(state: 3)
+            var listed = 0
+            for _ in 0..<20 where engine.match(path: Self.sloppySwipe(word, noise: 0.25, random: &random)).contains(word) {
+                listed += 1
+            }
+            XCTAssertGreaterThanOrEqual(listed, 18, "\(word) in the suggestions for sloppy swipes")
+        }
+        XCTAssertEqual(engine.match(path: KeyGrid.route("tomorrow")).first, "tomorrow")
+        XCTAssertTrue(engine.match(path: KeyGrid.route("dont")).contains("don't"))
+        // After an English word the next is more likely English.
+        XCTAssertEqual(engine.match(path: KeyGrid.route("meeting"), previous: "the").first, "meeting")
+        // A Kannada word still wins on its own spelling.
+        for (spelling, word) in [("mane", "ಮನೆ"), ("sari", "ಸರಿ"), ("nodi", "ನೋಡಿ"), ("bega", "ಬೇಗ")] {
+            XCTAssertEqual(engine.match(path: KeyGrid.route(spelling)).first, word, spelling)
+        }
+        // Tapped letters are not turned into English words; the letters as typed are the last choice.
+        XCTAssertEqual(engine.typed("hello").last, "hello")
+        XCTAssertFalse(engine.typed("hello").dropLast().contains("hello"))
+    }
+
+    /// Kannada is the main language: adding English must not cost it accuracy.
+    func testEnglishWordsDoNotHurtKannada() throws {
+        let kannadaOnly = SwipeEngine(english: false)
+        let before = accuracy(kannadaOnly, noise: 0.25), after = accuracy(Self.full, noise: 0.25)
+        print(String(format: "hand-picked words, noise 0.25: first guess %.1f%% without English, %.1f%% with; top four %.1f%%, %.1f%%",
+                     before.first * 100, after.first * 100, before.listed * 100, after.listed * 100))
+        XCTAssertGreaterThanOrEqual(after.first, before.first - 0.005)
+        XCTAssertGreaterThanOrEqual(after.listed, before.listed - 0.01)
+
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "running-text", withExtension: "tsv", subdirectory: "Fixtures"))
+        let pairs = try String(contentsOf: url, encoding: .utf8).split(separator: "\n").prefix(1000)
+            .map { $0.split(separator: "\t").map(String.init) }
+        func firstGuess(_ engine: SwipeEngine) -> Double {
+            var random = Random(state: 5)
+            var right = 0, count = 0
+            for pair in pairs {
+                guard let spelling = Transliteration.commonSpellings(of: pair[1]).first, spelling.utf8.count > 1 else { continue }
+                count += 1
+                if engine.match(path: Self.sloppySwipe(spelling, noise: 0.25, random: &random), previous: pair[0]).first == pair[1] {
+                    right += 1
+                }
+            }
+            return Double(right) / Double(count)
+        }
+        let textBefore = firstGuess(kannadaOnly), textAfter = firstGuess(Self.full)
+        print(String(format: "running text, noise 0.25: first guess %.1f%% without English, %.1f%% with", textBefore * 100, textAfter * 100))
+        XCTAssertGreaterThanOrEqual(textAfter, textBefore - 0.005)
+    }
+
     func testLoadingTheFullList() {
         measure { _ = SwipeEngine() }
     }

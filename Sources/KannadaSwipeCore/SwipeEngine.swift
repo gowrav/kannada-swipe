@@ -70,6 +70,13 @@ public final class SwipeEngine {
     static let shapeScale = 0.22
     static let endWeight = 0.45
     static let lengthWeight = 0.35
+    /// Score English words lose, so that Kannada wins unless the swipe clearly fits an English
+    /// word better. Smaller after an English word, when the next is likely English too.
+    var englishPenalty = 1.0
+    var englishPenaltyAfterEnglish = 0.3
+    /// When the four best are all Kannada, the best English word still takes the last place if
+    /// it scores within this much of the best word, so it can be picked from the suggestions.
+    var englishSlotMargin = 2.5
 
     /// One English spelling of one word. The letters live in `letters`, to keep memory low:
     /// the keyboard extension has a tight limit and the full list has a few hundred thousand.
@@ -103,12 +110,16 @@ public final class SwipeEngine {
     /// Word pairs from the counted text, sorted: previous word in the top half, next in the bottom.
     private var pairKeys: [UInt64] = []
     private var pairUses: [Float] = []
+    /// The English words' numbers. They are added after the Kannada ones, in one block.
+    private var english: Range<Int32> = 0..<0
 
     /// - Parameters:
     ///   - learned: words the user added earlier, each with the spelling they typed.
     ///   - model: a folder holding other `kn-words.tsv` and `kn-pairs.tsv` files to use for the
     ///     large list in place of the built-in ones. Made with `tools/mix-model.py`.
-    public init(vocabulary: Vocabulary = .full, learned: [(word: String, spelling: String)] = [], model: URL? = nil) {
+    ///   - english: with the full vocabulary, also match common English words.
+    public init(vocabulary: Vocabulary = .full, learned: [(word: String, spelling: String)] = [], model: URL? = nil,
+                english: Bool = true) {
         for tier in WordList.tiers {
             for word in tier.words.split(whereSeparator: \.isWhitespace) {
                 add(String(word), bonus: tier.bonus)
@@ -124,6 +135,7 @@ public final class SwipeEngine {
             }
         }
         if vocabulary == .full { addCountedWords(from: model) }
+        if vocabulary == .full, english { addEnglishWords() }
         for item in learned { add(item.word, bonus: 1, extraSpelling: item.spelling) }
     }
 
@@ -132,6 +144,8 @@ public final class SwipeEngine {
     public var pairCount: Int { pairKeys.count }
     public var allWords: [String] { words }
     public func knows(_ word: String) -> Bool { byWord[word] != nil }
+    public var englishWordCount: Int { english.count }
+    public func isEnglish(_ word: String) -> Bool { byWord[word].map(english.contains) ?? false }
 
     public func spellings(of word: String) -> [String] {
         guard let w = byWord[word] else { return [] }
@@ -201,6 +215,41 @@ public final class SwipeEngine {
                 add(word, bonus: score, compact: true)
             }
         }
+    }
+
+    /// The English list: one word and its count per line, most common first.
+    static func countedEnglish() -> [(word: String, count: Double)] {
+        guard let url = Bundle.module.url(forResource: "en-words", withExtension: "tsv"),
+              let data = try? Data(contentsOf: url) else { return [] }
+        var out: [(String, Double)] = []
+        String(decoding: data, as: UTF8.self).enumerateLines { line, _ in
+            let parts = line.split(separator: "\t")
+            guard parts.count == 2, let count = Double(parts[1]), count > 0 else { return }
+            out.append((String(parts[0]), count))
+        }
+        return out
+    }
+
+    /// Common English words, so mixed Kannada and English chat works without switching keyboards.
+    /// Each is spelled by its own letters, without apostrophes: "dont" gives "don't".
+    private func addEnglishWords() {
+        let counted = Self.countedEnglish()
+        guard let top = counted.first?.count else { return }
+        let start = Int32(words.count)
+        for (word, count) in counted {
+            let spelling = word.lowercased().filter { $0 != "'" }
+            guard byWord[word] == nil, spelling.utf8.count > 1 else { continue }
+            let w = Int32(words.count)
+            words.append(word)
+            // Scored like the Kannada list: the most common word gets 1.5.
+            bonus.append(1.5 + Self.frequencyWeight * (log10(count) - log10(top)))
+            uses.append(0)
+            byWord[word] = w
+            firstTemplate.append(Int32(templates.count))
+            templateCount.append(0)
+            put(w, spelling)
+        }
+        english = start..<Int32(words.count)
     }
 
     /// Reads the pair list: previous word's line, next word's line and count, as digits.
@@ -309,6 +358,8 @@ public final class SwipeEngine {
         let p = Self.resample(path)
         let length = Self.length(path)
         let expected = Set((previous.flatMap { following[$0] } ?? []).compactMap { byWord[$0] })
+        let afterEnglish = previous?.unicodeScalars.contains { $0.isASCII && $0.properties.isAlphabetic } ?? false
+        let penalty = afterEnglish ? englishPenaltyAfterEnglish : englishPenalty
         // Words that often follow the previous one score as if they were that much more common.
         var inContext: [Int32: Double] = [:]
         if let before = previous.flatMap({ byWord[$0] }) {
@@ -337,6 +388,7 @@ public final class SwipeEngine {
                     let d = Self.meanDistance(p, toResampled: route, length: template.length)
                     let score = -(d * d) / Self.shapeScale - ends - dl * Self.lengthWeight
                         + (inContext[template.word] ?? bonus[Int(template.word)]) + (expected.contains(template.word) ? 1.5 : 0)
+                        - (english.contains(template.word) ? penalty : 0)
                     if let old = best[template.word] {
                         best[template.word] = (max(old.score, score), min(old.seen, t))
                     } else {
@@ -349,7 +401,14 @@ public final class SwipeEngine {
         let ranked = best.sorted {
             $0.value.score != $1.value.score ? $0.value.score > $1.value.score : $0.value.seen < $1.value.seen
         }
-        return ranked.prefix(4).map { words[Int($0.key)] }
+        var top = Array(ranked.prefix(4))
+        if !top.contains(where: { english.contains($0.key) }),
+           let first = ranked.first, let word = ranked.first(where: { english.contains($0.key) }),
+           word.value.score >= first.value.score - englishSlotMargin {
+            if top.count == 4 { top.removeLast() }
+            top.append(word)
+        }
+        return top.map { words[Int($0.key)] }
     }
 
     // MARK: Tapped letters
@@ -363,7 +422,8 @@ public final class SwipeEngine {
             // Every spelling that starts with this letter is in one of these 26 groups.
             for last in 0..<26 {
                 for t in buckets[Int(first - 97) * 26 + last] where Int(templates[Int(t)].count) >= typed.count {
-                    guard spellingBytes(t).starts(with: typed) else { continue }
+                    // Tapped letters stay English as typed, so English words are not offered here.
+                    guard spellingBytes(t).starts(with: typed), !english.contains(templates[Int(t)].word) else { continue }
                     let w = templates[Int(t)].word
                     starting.insert(w)
                     if Int(templates[Int(t)].count) == typed.count { exact.insert(w) }

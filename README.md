@@ -12,6 +12,8 @@ On Android, [Indic Keyboard](https://github.com/smc/Indic-Keyboard) already offe
 running iOS 18. It has had very little real-world use so far.
 It knows about 100,000 words: 391 hand-picked everyday words and phrases (drafted by an AI, not yet
 checked by a Kannada reader) plus the most common words counted from a large text collection.
+It also knows the 20,000 most common English words, so mixed Kannada and English chat works
+without switching keyboards.
 
 ## What is here
 
@@ -30,6 +32,10 @@ checked by a Kannada reader) plus the most common words counted from a large tex
 - A swipe is compared with the ideal path through the letters of every spelling. The score
   also uses where the swipe starts and ends, its length, how common the word is, and the word
   before it.
+- English words compete with the Kannada ones, but lose a little score, so an English word
+  only goes in when the swipe fits it clearly better, or when the word before it is English.
+  Otherwise the best English word, if it is close, takes the last place in the suggestions.
+  Tapped letters still become Kannada; the letters as typed are always the last suggestion.
 - The best guess goes in at once. Tap another suggestion to swap it. Delete right after a
   swipe removes the whole word. Holding delete repeats, faster and faster, and after about a
   second removes whole words.
@@ -47,9 +53,14 @@ The keyboard works fully on the device. It makes no network requests and does no
 swift test
 ```
 
-On computer-generated sloppy swipes of the 391 hand-picked words, with all 100,000 words
-competing, the first guess is right about 88% of the time and the right word is among the four
-suggestions about 98% of the time. With only the 391 words it was 94% and 99.9%. Real thumbs
+On computer-generated sloppy swipes of the 391 hand-picked words, with all 100,000 Kannada
+and 20,000 English words competing, the first guess is right about 88% of the time and the right
+word is among the four suggestions about 98% of the time. Adding English changed neither the
+first guess (87.8% with and without) nor the first guess on news (90.1%); the top four went from
+98.3% to 97.9%, because an English word sometimes takes the last place.
+On sloppy swipes of English words, drawn as often as they are used, the first guess is right
+62% of the time and the word is among the four suggestions 98% of the time; after an English
+word, 85% and 99%. With only the 391 words it was 94% and 99.9%. Real thumbs
 will do worse.
 
 The keyboard also knows which words tend to follow which (600,000 word pairs counted from the
@@ -109,6 +120,12 @@ xcodebuild -project ios/KannadaSwipe.xcodeproj -scheme KannadaSwipe \
     language", 2021; data on [Zenodo](https://zenodo.org/records/5006517), licensed CC BY 4.0).
     Only the word and pair counts are used, not the comments themselves. The other half of the
     comments is kept back for testing.
+- `Sources/KannadaSwipeCore/Resources/en-words.tsv` holds the 20,000 most common English words
+  with counts, made with `tools/count-english.py` from the English web pages in one file
+  (`verified/eng/data-0.parquet`) of the same [Sangraha](https://huggingface.co/datasets/ai4bharat/sangraha)
+  collection (CC BY 4.0). That text is mostly Indian news, so 61 chat words such as
+  "hello", "bye" and "lol" (listed in the tool) are raised to the count of the 300th most
+  common word.
 - `Tests/KannadaSwipeCoreTests/Fixtures/running-text.tsv` is a sample of word pairs from
   [IndicCorp v2](https://huggingface.co/datasets/ai4bharat/IndicCorpV2) by AI4Bharat (CC0),
   used only for testing.
@@ -137,6 +154,9 @@ tools/kanhope-comments.py kan_hope/dataset > comments.txt       # one copy of ea
 tools/count-text.py comments.txt counted/chat 0.5              # count the first half, hold back the rest
 tools/mix-model.py models/shipped 100000 600000 counted/web=0.9 counted/chat=0.1
 cp models/shipped/*.tsv Sources/KannadaSwipeCore/Resources/
+# English: Sangraha verified/eng/data-0.parquet
+tools/sangraha-text.py eng-data-0.parquet text/en
+tools/count-english.py Sources/KannadaSwipeCore/Resources/en-words.tsv 20000 text/en/web.txt text/en/speech.txt
 ```
 
 Results, tested on the held-back half of the KanHope comments as a stand-in for chat, on news

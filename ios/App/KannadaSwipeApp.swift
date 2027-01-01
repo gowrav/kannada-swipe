@@ -39,7 +39,7 @@ struct SetupView: View {
                         .focused($typing)
                 }
                 Section("How it works") {
-                    Text("Slide a finger through the English letters of a Kannada word, then lift. The best guess goes in at once. Tap another suggestion to swap it.")
+                    Text("Slide a finger through the English letters of a Kannada word, then lift. The best guess goes in at once. Tap another suggestion to swap it. Common English words work too.")
                     Text("For a word it does not know, tap the letters one at a time and press space. It remembers the word, so you can swipe it next time.")
                     Text("Everything stays on this iPhone. The keyboard never uses the network.")
                 }

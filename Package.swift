@@ -8,7 +8,9 @@ let package = Package(
         .library(name: "KannadaSwipeCore", targets: ["KannadaSwipeCore"]),
     ],
     targets: [
-        .target(name: "KannadaSwipeCore", resources: [.copy("Resources/kn-words.tsv"), .copy("Resources/kn-pairs.tsv")]),
+        .target(name: "KannadaSwipeCore", resources: [
+            .copy("Resources/kn-words.tsv"), .copy("Resources/kn-pairs.tsv"), .copy("Resources/en-words.tsv"),
+        ]),
         .testTarget(
             name: "KannadaSwipeCoreTests",
             dependencies: ["KannadaSwipeCore"],
