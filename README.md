@@ -151,11 +151,16 @@ xcodebuild -project ios/KannadaSwipe.xcodeproj -scheme KannadaSwipe \
   suggestions.
 - `Sources/KannadaSwipeCore/Resources/kn-words.tsv` holds the 100,000 most common Kannada
   words with counts, and `kn-pairs.tsv` the 600,000 most common word pairs: previous word, next
-  word (both as line numbers in `kn-words.tsv`, from 0) and count. They mix two sources:
-  - 90%: the web pages in one file (`verified/kan/data-0.parquet`) of
+  word (both as line numbers in `kn-words.tsv`, from 0) and count. They mix three sources:
+  - 83%: the web pages in one file (`verified/kan/data-0.parquet`) of
     [Sangraha](https://huggingface.co/datasets/ai4bharat/sangraha) by AI4Bharat, licensed
     CC BY 4.0. That text is mostly news, so chatty spoken forms are thin.
-  - 10%: half of the Kannada YouTube comments in [KanHope](https://github.com/adeepH/kan_hope)
+  - 8%: spoken forms made from that same web text by `tools/spoken-forms.py`. It rewrites
+    written forms into the way people say and chat them (ಮಾಡುತ್ತೇನೆ becomes ಮಾಡ್ತೀನಿ, ನನಗೆ becomes
+    ನಂಗೆ, ಬಂದರೆ becomes ಬಂದ್ರೆ) and keeps their counts, and for 271 common verbs adds the "I" and
+    "you" forms that news text never uses (ಬರ್ತೀಯಾ, ಹೋಗ್ತಿದ್ದೀನಿ). The rules were drafted by an AI
+    and have not been checked by a Kannada reader.
+  - 9%: half of the Kannada YouTube comments in [KanHope](https://github.com/adeepH/kan_hope)
     (Adeep Hande, Ruba Priyadharshini, Anbukkarasi Sampath, Kingston Pal Thamburaj, Prabakaran
     Chandran and Bharathi Raja Chakravarthi, "Hope Speech detection in under-resourced Kannada
     language", 2021; data on [Zenodo](https://zenodo.org/records/5006517), licensed CC BY 4.0).
@@ -193,7 +198,8 @@ tools/sangraha-text.py data-0.parquet text/kn                 # Sangraha verifie
 tools/count-text.py text/kn/web.txt counted/web
 tools/kanhope-comments.py kan_hope/dataset > comments.txt       # one copy of each comment, shuffled
 tools/count-text.py comments.txt counted/chat 0.5              # count the first half, hold back the rest
-tools/mix-model.py models/shipped 100000 600000 counted/web=0.9 counted/chat=0.1
+tools/spoken-forms.py counted/web counted/spoken                 # spoken forms of the written words
+tools/mix-model.py models/shipped 100000 600000 counted/web=0.828 counted/chat=0.092 counted/spoken=0.08
 cp models/shipped/*.tsv Sources/KannadaSwipeCore/Resources/
 # English: Sangraha verified/eng/data-0.parquet
 tools/sangraha-text.py eng-data-0.parquet text/en
@@ -207,8 +213,14 @@ the model knows, then how often the first guess is right.
 | Model | Words | Chat | News | Web |
 |---|---|---|---|---|
 | Web 80%, book PDFs 20% (Sangraha), shipped before | 100,000 | 82% / 67% | 100% / 90% | 90% / 79% |
-| Web 90%, half of the comments 10%, **shipped** | 100,000 | 86% / 71% | 100% / 90% | 90% / 79% |
+| Web 90%, half of the comments 10%, shipped before | 100,000 | 86% / 71% | 100% / 90% | 90% / 79% |
+| Web 83%, comments 9%, spoken forms 8%, **shipped** | 100,000 | 86% / 71% | 100% / 90% | 90% / 78% |
 | Web 80%, book PDFs 10%, comments 10% | 100,000 | 86% / 70% | 100% / 90% | 90% / 79% |
+
+The spoken forms barely move these numbers, because the comments used for testing are mostly
+about films and people, not "I" and "you" talk. What they change is how high everyday chat
+words rank in the list: ಹೆಂಗೆ went from place 43,159 to 178, ಮಾಡ್ತಿದ್ದೀನಿ from 88,248 to 9,628,
+and ಬರ್ತೀಯಾ, which was missing, is now at 16,935.
 
 Mixing in a few thousand words of real casual text helps chat a lot and costs nothing on news
 or web text. With very sloppy swipes the first guess on chat went from 53% to 58% right. The
