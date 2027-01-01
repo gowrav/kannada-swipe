@@ -65,6 +65,26 @@ public enum Transliteration {
         return all.filter { seen.insert($0).inserted }
     }
 
+    /// A smaller set of spellings, for the large word list: the usual spelling, each spelling
+    /// that differs from it in one habit (say "aa" for every long a), and the one that differs
+    /// in all of them. A long word would otherwise have dozens of combinations.
+    static func commonSpellings(of word: String) -> [String] {
+        let coded = code(word)
+        let present = options.filter { coded.contains($0.0) }
+        func render(_ flipped: (Int) -> Bool) -> String {
+            var s = coded
+            for (i, option) in present.enumerated() {
+                s = s.replacingOccurrences(of: String(option.0), with: option.1[flipped(i) ? 1 : 0])
+            }
+            return s
+        }
+        var all = [render { _ in false }]
+        for i in present.indices { all.append(render { $0 == i }) }
+        if present.count > 1 { all.append(render { _ in true }) }
+        var seen = Set<String>()
+        return all.filter { seen.insert($0).inserted }
+    }
+
     private static let latinConsonants: [(String, String)] = [
         ("ksh", "ಕ್ಷ"), ("kh", "ಖ"), ("gh", "ಘ"), ("ch", "ಚ"), ("jh", "ಝ"), ("th", "ತ"),
         ("dh", "ಧ"), ("ph", "ಫ"), ("bh", "ಭ"), ("sh", "ಶ"),

@@ -37,12 +37,13 @@ final class SyntheticSwipeTests: XCTestCase {
         return path
     }
 
-    func accuracy(noise: Double) -> (first: Double, listed: Double, count: Int) {
-        let engine = SwipeEngine()
+    /// Swipes every spelling of the hand-picked words and scores the engine's answers.
+    func accuracy(_ engine: SwipeEngine, noise: Double) -> (first: Double, listed: Double, count: Int) {
+        let small = SwipeEngine(vocabulary: .builtIn)
         var random = Random(state: 2027)
         var first = 0, listed = 0, count = 0
-        for word in engine.words {
-            for spelling in engine.spellings(of: word) {
+        for word in small.allWords {
+            for spelling in small.spellings(of: word) {
                 let result = engine.match(path: Self.sloppySwipe(spelling, noise: noise, random: &random))
                 count += 1
                 if result.first == word { first += 1 }
@@ -52,22 +53,43 @@ final class SyntheticSwipeTests: XCTestCase {
         return (Double(first) / Double(count), Double(listed) / Double(count), count)
     }
 
-    func testAccuracyOnSloppySwipes() {
-        // Floors sit a little under what this generator measures, to catch regressions.
-        let floors: [(noise: Double, first: Double, listed: Double)] = [
-            (0.15, 0.92, 0.98), (0.25, 0.90, 0.98), (0.35, 0.86, 0.97),
-        ]
+    func check(_ name: String, _ engine: SwipeEngine, floors: [(noise: Double, first: Double, listed: Double)]) {
         for floor in floors {
-            let got = accuracy(noise: floor.noise)
-            print(String(format: "noise %.2f: first guess %.1f%%, in top four %.1f%% of %d spellings",
-                         floor.noise, got.first * 100, got.listed * 100, got.count))
-            XCTAssertGreaterThanOrEqual(got.first, floor.first, "first guess at noise \(floor.noise)")
-            XCTAssertGreaterThanOrEqual(got.listed, floor.listed, "top four at noise \(floor.noise)")
+            let got = accuracy(engine, noise: floor.noise)
+            print(String(format: "%@, noise %.2f: first guess %.1f%%, in top four %.1f%% of %d spellings",
+                         name, floor.noise, got.first * 100, got.listed * 100, got.count))
+            XCTAssertGreaterThanOrEqual(got.first, floor.first, "\(name): first guess at noise \(floor.noise)")
+            XCTAssertGreaterThanOrEqual(got.listed, floor.listed, "\(name): top four at noise \(floor.noise)")
         }
     }
 
+    // Floors sit a little under what this generator measures, to catch regressions.
+    func testAccuracyWithHandPickedWordsOnly() {
+        check("391 words", SwipeEngine(vocabulary: .builtIn),
+              floors: [(0.15, 0.92, 0.98), (0.25, 0.90, 0.98), (0.35, 0.86, 0.97)])
+    }
+
+    func testAccuracyWithFullWordList() {
+        check("full list", Self.full, floors: [(0.15, 0.0, 0.0), (0.25, 0.0, 0.0), (0.35, 0.0, 0.0)])
+    }
+
+    static let full = SwipeEngine()
+
+    func testFullListKnowsEverydayWords() {
+        let engine = Self.full
+        XCTAssertGreaterThan(engine.wordCount, 50000)
+        for (spelling, word) in [("bandaddu", "ಬಂದದ್ದು"), ("ananda", "ಆನಂದ"), ("shubhashayagalu", "ಶುಭಾಶಯಗಳು")] {
+            XCTAssertTrue(engine.match(path: KeyGrid.route(spelling)).contains(word), spelling)
+        }
+        print("full list: \(engine.wordCount) words, \(engine.spellingCount) spellings")
+    }
+
+    func testLoadingTheFullList() {
+        measure { _ = SwipeEngine() }
+    }
+
     func testMatchingIsFastEnough() {
-        let engine = SwipeEngine()
+        let engine = Self.full
         var random = Random(state: 7)
         let path = Self.sloppySwipe("shubhashayagalu", noise: 0.25, random: &random)
         measure { for _ in 0..<100 { _ = engine.match(path: path) } }

@@ -28,7 +28,7 @@ final class TypingSessionTests: XCTestCase {
 
     override func setUp() {
         doc = FakeDocument()
-        session = TypingSession(engine: SwipeEngine(), document: doc)
+        session = TypingSession(engine: SwipeEngine(vocabulary: .builtIn), document: doc)
     }
 
     func swipe(_ spelling: String) { session.swipe(path: KeyGrid.route(spelling)) }

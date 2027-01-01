@@ -16,7 +16,8 @@ public protocol TextDocument: AnyObject {
 /// - Tapped letters appear as English, and become Kannada on space or when a suggestion is
 ///   tapped. That word is remembered, so it can be swiped next time.
 public final class TypingSession {
-    public let engine: SwipeEngine
+    /// Can be replaced while typing, for example once the full word list has loaded.
+    public var engine: SwipeEngine
     private let document: TextDocument
 
     /// English letters tapped so far. They are already in the document.

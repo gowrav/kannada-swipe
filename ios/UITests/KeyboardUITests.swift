@@ -58,5 +58,11 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertEqual(typed, "ಮನೆ ಬಾ, 5")
         app.keys["Letters"].tap()
         XCTAssertTrue(app.keys["q"].exists)
+
+        // A word that is only in the large list, so this also proves that list loaded.
+        app.keys["Space"].tap()
+        for letter in ["a", "n", "a", "n", "d", "a"] { app.keys[letter].tap() }
+        app.keys["Space"].tap()
+        XCTAssertEqual(typed, "ಮನೆ ಬಾ, 5 ಆನಂದ ")
     }
 }

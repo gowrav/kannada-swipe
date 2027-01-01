@@ -31,13 +31,13 @@ final class GoldenTests: XCTestCase {
         return try! JSONDecoder().decode(Golden.self, from: Data(contentsOf: url))
     }()
 
-    let engine = SwipeEngine()
+    let engine = SwipeEngine(vocabulary: .builtIn)
     var golden: Golden { Self.golden }
 
     func testWordListMatchesPrototype() {
         XCTAssertEqual(WordList.tiers.map { $0.words.split(whereSeparator: \.isWhitespace).map(String.init) }, golden.tiers)
         XCTAssertEqual(WordList.phrases, golden.phrases)
-        XCTAssertEqual(engine.words, golden.words.map(\.w))
+        XCTAssertEqual(engine.allWords, golden.words.map(\.w))
         XCTAssertEqual(engine.wordCount, 391)
         XCTAssertEqual(engine.spellingCount, 859)
     }
@@ -76,15 +76,15 @@ final class GoldenTests: XCTestCase {
     }
 
     func testLearning() {
-        let engine = SwipeEngine()
-        XCTAssertFalse(engine.words.contains("ಗಿರೀಶ್"))
+        let engine = SwipeEngine(vocabulary: .builtIn)
+        XCTAssertFalse(engine.allWords.contains("ಗಿರೀಶ್"))
         XCTAssertTrue(engine.learn(word: "ಗಿರೀಶ್", spelling: "girish"))
         XCTAssertFalse(engine.learn(word: "ಗಿರೀಶ್", spelling: "girish"))
         XCTAssertFalse(engine.learn(word: "hello", spelling: "hello"))
         XCTAssertEqual(engine.match(path: KeyGrid.route("girish")).first, "ಗಿರೀಶ್")
         XCTAssertEqual(engine.typed("girish").first, "ಗಿರೀಶ್")
 
-        let restored = SwipeEngine(learned: [("ಗಿರೀಶ್", "girish")])
+        let restored = SwipeEngine(vocabulary: .builtIn, learned: [("ಗಿರೀಶ್", "girish")])
         XCTAssertEqual(restored.match(path: KeyGrid.route("girish")).first, "ಗಿರೀಶ್")
         XCTAssertEqual(restored.wordCount, 392)
     }

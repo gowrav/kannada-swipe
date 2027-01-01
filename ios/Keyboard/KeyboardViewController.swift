@@ -14,9 +14,15 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        let engine = SwipeEngine(learned: LearnedWords.load())
-        session = TypingSession(engine: engine, document: ProxyDocument(controller: self))
+        // Start at once with the small hand-picked list, then swap in the full list,
+        // which takes most of a second to prepare.
+        let quick = SwipeEngine(vocabulary: .builtIn, learned: LearnedWords.load())
+        session = TypingSession(engine: quick, document: ProxyDocument(controller: self))
         session.onLearn = LearnedWords.add
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let full = SwipeEngine(vocabulary: .full, learned: LearnedWords.load())
+            DispatchQueue.main.async { self?.session.engine = full }
+        }
 
         bar.onPick = { [weak self] word in
             self?.session.pick(word)

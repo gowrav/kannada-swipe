@@ -10,7 +10,8 @@ On Android, [Indic Keyboard](https://github.com/smc/Indic-Keyboard) already offe
 
 **Status:** early. The iPhone keyboard works in the simulator and swipes on an iPhone 15
 running iOS 18. It has had very little real-world use so far.
-The word list has 391 words, drafted by an AI and not yet checked by a Kannada reader.
+It knows about 50,000 words: 391 hand-picked everyday words and phrases (drafted by an AI, not yet
+checked by a Kannada reader) plus the most common words counted from a large text collection.
 
 ## What is here
 
@@ -45,9 +46,10 @@ The keyboard works fully on the device. It makes no network requests and does no
 swift test
 ```
 
-On computer-generated sloppy swipes, the first guess is right about 94% of the time and the
-right word is among the four suggestions about 99.9% of the time. Real thumbs will do worse,
-and accuracy will drop as the word list grows.
+On computer-generated sloppy swipes of the 391 hand-picked words, with all 50,000 words
+competing, the first guess is right about 89% of the time and the right word is among the four
+suggestions about 99% of the time. With only the 391 words it was 94% and 99.9%. Real thumbs
+will do worse.
 
 ## Put it on your iPhone
 
@@ -81,9 +83,19 @@ xcodebuild -project ios/KannadaSwipe.xcodeproj -scheme KannadaSwipe \
   -destination 'platform=iOS Simulator,name=iPhone 16' test
 ```
 
+## Where the words come from
+
+- `web/index.html` holds the 391 hand-picked words and the phrases used for next-word
+  suggestions.
+- `Sources/KannadaSwipeCore/Resources/kn-words.tsv` holds the 50,000 most common Kannada words
+  and how often each appeared, counted with `tools/count-words.py` from the first 500 MB of the
+  Kannada text in [IndicCorp v2](https://huggingface.co/datasets/ai4bharat/IndicCorpV2) by
+  AI4Bharat, which is released as CC0. That text is mostly news and web pages, so chatty spoken
+  forms are thin.
+
 ## Changing the word list
 
-Edit `TIERS` and `PHRASES` in `web/index.html`, then run:
+For the hand-picked words, edit `TIERS` and `PHRASES` in `web/index.html`, then run:
 
 ```sh
 node tools/make-wordlist.mjs
