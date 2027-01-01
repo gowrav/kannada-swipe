@@ -56,8 +56,9 @@ same text). On pairs of words from news text the counts were not taken from, the
 right 87% of the time without the previous word and 90% with it; for very sloppy swipes it is
 64% and 73%. After a space, the suggestion bar offers likely next words.
 
-Casual writing is much harder. On YouTube comments the keyboard knows only 84% of the words,
-and the first guess is right about 68% of the time. See "Comparing word-list models" below.
+Casual writing is much harder. On YouTube comments it has not seen, the keyboard knows 86% of
+the words and the first guess is right about 71% of the time (82% and 67% before some comments
+were mixed into the word counts). See "Comparing word-list models" below.
 
 ## Put it on your iPhone
 
@@ -97,10 +98,16 @@ xcodebuild -project ios/KannadaSwipe.xcodeproj -scheme KannadaSwipe \
   suggestions.
 - `Sources/KannadaSwipeCore/Resources/kn-words.tsv` holds the 100,000 most common Kannada
   words with counts, and `kn-pairs.tsv` the 600,000 most common word pairs: previous word, next
-  word (both as line numbers in `kn-words.tsv`, from 0) and count. Both were counted from one
-  file (`verified/kan/data-0.parquet`) of [Sangraha](https://huggingface.co/datasets/ai4bharat/sangraha)
-  by AI4Bharat, licensed CC BY 4.0: its web pages at a share of 80% and its book PDFs at 20%.
-  That text is mostly news, so chatty spoken forms are thin.
+  word (both as line numbers in `kn-words.tsv`, from 0) and count. They mix two sources:
+  - 90%: the web pages in one file (`verified/kan/data-0.parquet`) of
+    [Sangraha](https://huggingface.co/datasets/ai4bharat/sangraha) by AI4Bharat, licensed
+    CC BY 4.0. That text is mostly news, so chatty spoken forms are thin.
+  - 10%: half of the Kannada YouTube comments in [KanHope](https://github.com/adeepH/kan_hope)
+    (Adeep Hande, Ruba Priyadharshini, Anbukkarasi Sampath, Kingston Pal Thamburaj, Prabakaran
+    Chandran and Bharathi Raja Chakravarthi, "Hope Speech detection in under-resourced Kannada
+    language", 2021; data on [Zenodo](https://zenodo.org/records/5006517), licensed CC BY 4.0).
+    Only the word and pair counts are used, not the comments themselves. The other half of the
+    comments is kept back for testing.
 - `Tests/KannadaSwipeCoreTests/Fixtures/running-text.tsv` is a sample of word pairs from
   [IndicCorp v2](https://huggingface.co/datasets/ai4bharat/IndicCorpV2) by AI4Bharat (CC0),
   used only for testing.
@@ -120,8 +127,37 @@ The comparison prints, for each model and test, the share of words the model kno
 how often the first guess is right, and how often the right word is among the four
 suggestions, plus load time, memory and time per swipe.
 
-Results so far, tested on casual YouTube comments
-([KanHope](https://github.com/adeepH/kan_hope), CC BY 4.0) as a stand-in for chat:
+To rebuild the shipped model from its sources:
+
+```sh
+tools/sangraha-text.py data-0.parquet text/kn                 # Sangraha verified/kan/data-0.parquet
+tools/count-text.py text/kn/web.txt counted/web
+tools/kanhope-comments.py kan_hope/dataset > comments.txt       # one copy of each comment, shuffled
+tools/count-text.py comments.txt counted/chat 0.5              # count the first half, hold back the rest
+tools/mix-model.py models/shipped 100000 600000 counted/web=0.9 counted/chat=0.1
+cp models/shipped/*.tsv Sources/KannadaSwipeCore/Resources/
+```
+
+Results, tested on the held-back half of the KanHope comments as a stand-in for chat, on news
+pairs from IndicCorp v2, and on held-back Sangraha web text. Each cell is: the share of words
+the model knows, then how often the first guess is right.
+
+| Model | Words | Chat | News | Web |
+|---|---|---|---|---|
+| Web 80%, book PDFs 20% (Sangraha), shipped before | 100,000 | 82% / 67% | 100% / 90% | 90% / 79% |
+| Web 90%, half of the comments 10%, **shipped** | 100,000 | 86% / 71% | 100% / 90% | 90% / 79% |
+| Web 80%, book PDFs 10%, comments 10% | 100,000 | 86% / 70% | 100% / 90% | 90% / 79% |
+
+Mixing in a few thousand words of real casual text helps chat a lot and costs nothing on news
+or web text. With very sloppy swipes the first guess on chat went from 53% to 58% right. The
+files are about the same size as before, so memory (about 27 MB) and speed (about 10 ms a swipe
+on a Mac) are unchanged.
+
+Earlier comparisons used a split of the comments that was not recorded, so they cannot be
+compared with the table above: on the new split the old model scores 67% instead of 68%, and
+the comments mix 71% instead of 74%. (The KanHope files repeat each other, so a split without
+removing repeats puts the same comments on both sides and flatters the mix; that is why
+`tools/kanhope-comments.py` removes them.) They still show which sources help:
 
 | Model | Words | Knows | First guess right |
 |---|---|---|---|
@@ -129,14 +165,12 @@ Results so far, tested on casual YouTube comments
 | Books (Kannada Wikisource) | 50,000 | 64% | 53% |
 | Web (Sangraha) | 50,000 | 78% | 66% |
 | Web (Sangraha) | 100,000 | 83% | 68% |
-| Web 80%, book PDFs 20% (Sangraha), the one shipped | 100,000 | 83% | 68% |
+| Web 80%, book PDFs 20% (Sangraha) | 100,000 | 83% | 68% |
 | Web (Sangraha) | 200,000 | 87% | 70% |
 | Web 90%, half of the comments 10% | 100,000 | 88% | 74% |
 
-Books do not help with casual writing, a longer list helps a little, and even a few thousand
-words of real casual text help a lot. The shipped model uses about 27 MB of memory and takes
-about 10 ms a swipe on a Mac. OPUS OpenSubtitles Kannada was also tried and is unusable: its
-text has lost most vowel signs and spaces.
+Books do not help with casual writing and a longer list helps a little. OPUS OpenSubtitles
+Kannada was also tried and is unusable: its text has lost most vowel signs and spaces.
 
 ## Changing the word list
 
