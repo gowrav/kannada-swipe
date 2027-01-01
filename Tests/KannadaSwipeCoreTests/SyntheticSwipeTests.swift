@@ -97,7 +97,7 @@ final class SyntheticSwipeTests: XCTestCase {
             print(String(format: "running text, noise %.2f: first guess %.1f%% alone, %.1f%% knowing the previous word",
                          noise, without * 100, with * 100))
             XCTAssertGreaterThan(with, without)
-            XCTAssertGreaterThanOrEqual(with, noise < 0.3 ? 0.88 : 0.74)
+            XCTAssertGreaterThanOrEqual(with, noise < 0.3 ? 0.87 : 0.70)
         }
     }
 

@@ -100,8 +100,8 @@ public final class SwipeEngine {
     private var uses: [Float] = []
     private var topUses = 1.0
     private var totalUses = 0.0
-    /// Word pairs from the counted text, sorted: previous word times 65536 plus next word.
-    private var pairKeys: [UInt32] = []
+    /// Word pairs from the counted text, sorted: previous word in the top half, next in the bottom.
+    private var pairKeys: [UInt64] = []
     private var pairUses: [Float] = []
 
     /// - Parameters:
@@ -206,7 +206,7 @@ public final class SwipeEngine {
     /// Reads the pair list: previous word's line, next word's line and count, as digits.
     private func addPairs(_ numbers: [Int32], from model: URL?) {
         guard let data = Self.file("kn-pairs", in: model) else { return }
-        var found: [(key: UInt32, uses: Float)] = []
+        var found: [(key: UInt64, uses: Float)] = []
         found.reserveCapacity(400_000)
         var fields = [0, 0, 0], field = 0
         for byte in data {
@@ -215,9 +215,8 @@ public final class SwipeEngine {
             } else if byte == 9 {
                 field = min(field + 1, 2)
             } else if byte == 10 {
-                if field == 2, fields[0] < numbers.count, fields[1] < numbers.count,
-                   numbers[fields[0]] < 65536, numbers[fields[1]] < 65536 {
-                    found.append((UInt32(numbers[fields[0]]) << 16 | UInt32(numbers[fields[1]]), Float(fields[2])))
+                if field == 2, fields[0] < numbers.count, fields[1] < numbers.count {
+                    found.append((UInt64(numbers[fields[0]]) << 32 | UInt64(numbers[fields[1]]), Float(fields[2])))
                 }
                 fields = [0, 0, 0]
                 field = 0
@@ -231,8 +230,8 @@ public final class SwipeEngine {
     /// The words seen after `previous` in the counted text, each with how many times
     /// it would be used in the whole text if it always followed at that rate.
     private func followers(of previous: Int32) -> [(word: Int32, uses: Double)] {
-        guard previous < 65536, uses[Int(previous)] > 0 else { return [] }
-        let from = UInt32(previous) << 16
+        guard uses[Int(previous)] > 0 else { return [] }
+        let from = UInt64(previous) << 32
         var low = 0, high = pairKeys.count
         while low < high {
             let middle = (low + high) / 2
@@ -240,8 +239,8 @@ public final class SwipeEngine {
         }
         var out: [(Int32, Double)] = []
         let scale = totalUses / Double(uses[Int(previous)])
-        while low < pairKeys.count, pairKeys[low] >> 16 == UInt32(previous) {
-            out.append((Int32(pairKeys[low] & 0xffff), Double(pairUses[low]) * scale))
+        while low < pairKeys.count, pairKeys[low] >> 32 == UInt64(previous) {
+            out.append((Int32(truncatingIfNeeded: pairKeys[low]), Double(pairUses[low]) * scale))
             low += 1
         }
         return out

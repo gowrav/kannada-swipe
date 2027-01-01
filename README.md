@@ -10,7 +10,7 @@ On Android, [Indic Keyboard](https://github.com/smc/Indic-Keyboard) already offe
 
 **Status:** early. The iPhone keyboard works in the simulator and swipes on an iPhone 15
 running iOS 18. It has had very little real-world use so far.
-It knows about 50,000 words: 391 hand-picked everyday words and phrases (drafted by an AI, not yet
+It knows about 100,000 words: 391 hand-picked everyday words and phrases (drafted by an AI, not yet
 checked by a Kannada reader) plus the most common words counted from a large text collection.
 
 ## What is here
@@ -46,16 +46,18 @@ The keyboard works fully on the device. It makes no network requests and does no
 swift test
 ```
 
-On computer-generated sloppy swipes of the 391 hand-picked words, with all 50,000 words
-competing, the first guess is right about 89% of the time and the right word is among the four
-suggestions about 99% of the time. With only the 391 words it was 94% and 99.9%. Real thumbs
+On computer-generated sloppy swipes of the 391 hand-picked words, with all 100,000 words
+competing, the first guess is right about 88% of the time and the right word is among the four
+suggestions about 98% of the time. With only the 391 words it was 94% and 99.9%. Real thumbs
 will do worse.
 
-The keyboard also knows which words tend to follow which (400,000 word pairs counted from the
-same text). On pairs of words from text the counts were not taken from, the first guess is
+The keyboard also knows which words tend to follow which (600,000 word pairs counted from the
+same text). On pairs of words from news text the counts were not taken from, the first guess is
 right 87% of the time without the previous word and 90% with it; for very sloppy swipes it is
-67% and 76%. After a space, the suggestion bar offers likely next words. The text is mostly
-news and web pages, so chat-style Kannada is predicted less well.
+64% and 73%. After a space, the suggestion bar offers likely next words.
+
+Casual writing is much harder. On YouTube comments the keyboard knows only 84% of the words,
+and the first guess is right about 68% of the time. See "Comparing word-list models" below.
 
 ## Put it on your iPhone
 
@@ -93,14 +95,15 @@ xcodebuild -project ios/KannadaSwipe.xcodeproj -scheme KannadaSwipe \
 
 - `web/index.html` holds the 391 hand-picked words and the phrases used for next-word
   suggestions.
-- `Sources/KannadaSwipeCore/Resources/kn-words.tsv` holds the 50,000 most common Kannada words
-  and how often each appeared, counted with `tools/count-words.py` from the first 500 MB of the
-  Kannada text in [IndicCorp v2](https://huggingface.co/datasets/ai4bharat/IndicCorpV2) by
-  AI4Bharat, which is released as CC0. That text is mostly news and web pages, so chatty spoken
-  forms are thin.
-- `Sources/KannadaSwipeCore/Resources/kn-pairs.tsv` holds the 400,000 most common word pairs
-  from the same text, counted with `tools/count-pairs.py`. Each line is the previous word, the
-  next word (both as line numbers in `kn-words.tsv`, from 0) and the count.
+- `Sources/KannadaSwipeCore/Resources/kn-words.tsv` holds the 100,000 most common Kannada
+  words with counts, and `kn-pairs.tsv` the 600,000 most common word pairs: previous word, next
+  word (both as line numbers in `kn-words.tsv`, from 0) and count. Both were counted from one
+  file (`verified/kan/data-0.parquet`) of [Sangraha](https://huggingface.co/datasets/ai4bharat/sangraha)
+  by AI4Bharat, licensed CC BY 4.0: its web pages at a share of 80% and its book PDFs at 20%.
+  That text is mostly news, so chatty spoken forms are thin.
+- `Tests/KannadaSwipeCoreTests/Fixtures/running-text.tsv` is a sample of word pairs from
+  [IndicCorp v2](https://huggingface.co/datasets/ai4bharat/IndicCorpV2) by AI4Bharat (CC0),
+  used only for testing.
 
 ## Comparing word-list models
 
@@ -109,17 +112,31 @@ resulting models on text none of them has seen:
 
 ```sh
 tools/count-text.py some-text.txt counted/some          # words, pairs and a held-back test sample
-tools/mix-model.py models/mix 50000 400000 counted/news=0.5 counted/some=0.5
+tools/mix-model.py models/mix 100000 600000 counted/web=0.8 counted/some=0.2
 tools/compare-models.sh "mix=models/mix" "chat=counted/chat/heldout.tsv"
 ```
 
 The comparison prints, for each model and test, the share of words the model knows at all,
 how often the first guess is right, and how often the right word is among the four
-suggestions. First results, 50,000 words each, tested on casual YouTube comments
-([KanHope](https://github.com/adeepH/kan_hope), CC BY 4.0): the news and web model knows 77%
-of the words and gets 65% right first time; a model from Kannada Wikisource books knows 64%
-and gets 53%. So books do not help with casual writing, and the main weakness is words the
-keyboard has never seen.
+suggestions, plus load time, memory and time per swipe.
+
+Results so far, tested on casual YouTube comments
+([KanHope](https://github.com/adeepH/kan_hope), CC BY 4.0) as a stand-in for chat:
+
+| Model | Words | Knows | First guess right |
+|---|---|---|---|
+| News and web (IndicCorp v2) | 50,000 | 77% | 65% |
+| Books (Kannada Wikisource) | 50,000 | 64% | 53% |
+| Web (Sangraha) | 50,000 | 78% | 66% |
+| Web (Sangraha) | 100,000 | 83% | 68% |
+| Web 80%, book PDFs 20% (Sangraha), the one shipped | 100,000 | 83% | 68% |
+| Web (Sangraha) | 200,000 | 87% | 70% |
+| Web 90%, half of the comments 10% | 100,000 | 88% | 74% |
+
+Books do not help with casual writing, a longer list helps a little, and even a few thousand
+words of real casual text help a lot. The shipped model uses about 27 MB of memory and takes
+about 10 ms a swipe on a Mac. OPUS OpenSubtitles Kannada was also tried and is unusable: its
+text has lost most vowel signs and spaces.
 
 ## Changing the word list
 

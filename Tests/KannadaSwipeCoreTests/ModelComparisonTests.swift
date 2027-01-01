@@ -8,6 +8,18 @@ import XCTest
 /// For each model and test it swipes the second word of each pair and reports how many of
 /// those words the model knows at all, and how often it guesses right.
 final class ModelComparisonTests: XCTestCase {
+    /// Memory this process is using, the figure iOS holds a keyboard to.
+    static func memoryInUse() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? Double(info.phys_footprint) : 0
+    }
+
     func testCompareModels() throws {
         let env = ProcessInfo.processInfo.environment
         guard let models = env["KN_MODELS"], let tests = env["KN_TESTS"] else {
@@ -31,12 +43,18 @@ final class ModelComparisonTests: XCTestCase {
             }
             sets.append((test.name, pairs))
         }
-        print("COMPARE model | words | pairs | load s | " + sets.map { "\($0.name): known / first / top 4 / first when sloppy" }.joined(separator: " | "))
+        print("COMPARE model | words | pairs | load s | MB | ms a swipe | " + sets.map { "\($0.name): known / first / top 4 / first when sloppy" }.joined(separator: " | "))
         for model in named(models) {
-            let started = Date()
+            let started = Date(), before = Self.memoryInUse()
             let engine = SwipeEngine(model: URL(fileURLWithPath: model.path))
-            let load = Date().timeIntervalSince(started)
-            var line = String(format: "COMPARE %@ | %d | %d | %.2f", model.name, engine.wordCount, engine.pairCount, load)
+            let load = Date().timeIntervalSince(started), memory = Self.memoryInUse() - before
+            var random = SyntheticSwipeTests.Random(state: 7)
+            let long = SyntheticSwipeTests.sloppySwipe("shubhashayagalu", noise: 0.25, random: &random)
+            let timed = Date()
+            for _ in 0..<50 { _ = engine.match(path: long) }
+            let swipe = Date().timeIntervalSince(timed) / 50 * 1000
+            var line = String(format: "COMPARE %@ | %d | %d | %.2f | %.0f | %.1f", model.name, engine.wordCount,
+                              engine.pairCount, load, memory / 1_048_576, swipe)
             for set in sets {
                 var known = 0, sloppy = 0, first = 0, listed = 0
                 for noise in [0.25, 0.4] {
