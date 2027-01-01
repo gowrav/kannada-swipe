@@ -18,7 +18,7 @@ The owner has not yet chosen which task comes first, or tested Indic Keyboard.
 
 ## Task A: iPhone keyboard
 
-Repo: `gowrav/kannada-swipe` (public, so GitHub's standard macOS runners are free). MIT was suggested for our own code; the owner has not confirmed it.
+Repo: `gowrav/kannada-swipe` (public, so GitHub's standard macOS runners are free). The owner chose the MIT licence on 1 January 2027, including for commercial use.
 
 Build an app plus a custom keyboard extension, in Swift:
 

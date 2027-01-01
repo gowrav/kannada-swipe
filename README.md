@@ -78,4 +78,5 @@ swift test
 
 ## Licence
 
-Not chosen yet.
+[MIT](LICENSE). You may use, change and sell this, including in commercial products, as long as
+the copyright notice and licence text stay with it.
